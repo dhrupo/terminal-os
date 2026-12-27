@@ -1,0 +1,17 @@
+{
+  "core": null,
+  "phpVersion": "7.4",
+  "themes": [
+    "."
+  ],
+  "port": 8888,
+  "config": {
+    "WP_DEBUG": true,
+    "WP_DEBUG_DISPLAY": true,
+    "WP_DEVELOPMENT_MODE": "theme"
+  },
+  "testsEnvironment": false,
+  "lifecycleScripts": {
+    "afterStart": "wp-env run cli wp theme activate terminal-os && wp-env run cli wp rewrite structure '/%postname%/' --hard && wp-env run cli wp eval-file wp-content/themes/terminal-os/bin/seed-content.php"
+  }
+}

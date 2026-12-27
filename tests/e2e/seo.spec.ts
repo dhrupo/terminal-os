@@ -1,0 +1,60 @@
+import { test, expect } from '@playwright/test';
+
+const SITE_URL = 'https://dhrupo.dev/';
+
+test.describe( 'home page head', () => {
+	test( 'has exactly one canonical, pointing at the live site', async ( { page } ) => {
+		await page.goto( '/' );
+
+		const canonical = page.locator( 'link[rel="canonical"]' );
+		await expect( canonical ).toHaveCount( 1 );
+		await expect( canonical ).toHaveAttribute( 'href', SITE_URL );
+	} );
+
+	test( 'has Open Graph tags for a profile', async ( { page } ) => {
+		await page.goto( '/' );
+
+		const og = ( property: string ) => page.locator( `meta[property="og:${ property }"]` );
+		await expect( og( 'title' ) ).toHaveAttribute( 'content', 'Niluthpal Purkayastha (dhrupo) — Senior Software Engineer' );
+		await expect( og( 'description' ) ).toHaveAttribute( 'content', /700K\+ sites/ );
+		await expect( og( 'url' ) ).toHaveAttribute( 'content', SITE_URL );
+		await expect( og( 'type' ) ).toHaveAttribute( 'content', 'profile' );
+		await expect( og( 'image:width' ) ).toHaveAttribute( 'content', '1200' );
+		await expect( og( 'image:height' ) ).toHaveAttribute( 'content', '630' );
+		await expect( page.locator( 'meta[name="twitter:card"]' ) ).toHaveAttribute( 'content', 'summary_large_image' );
+	} );
+
+	// Facebook, LinkedIn, X and Slack drop SVG share images, so the card must be a raster file.
+	test( 'og:image is a 1200x630 PNG', async ( { page, request } ) => {
+		await page.goto( '/' );
+		const imageUrl = await page.locator( 'meta[property="og:image"]' ).getAttribute( 'content' );
+		expect( imageUrl ).toMatch( /\/assets\/img\/og-cover\.png$/ );
+
+		const response = await request.get( imageUrl! );
+
+		expect( response.status() ).toBe( 200 );
+		expect( response.headers()[ 'content-type' ] ).toBe( 'image/png' );
+		const png = await response.body();
+		expect( { width: png.readUInt32BE( 16 ), height: png.readUInt32BE( 20 ) } ).toEqual( { width: 1200, height: 630 } );
+	} );
+
+	test( 'has Person JSON-LD for Niluthpal Purkayastha', async ( { page } ) => {
+		await page.goto( '/' );
+
+		const scripts = await page.locator( 'script[type="application/ld+json"]' ).allTextContents();
+		const people = scripts.map( ( text ) => JSON.parse( text ) ).filter( ( data ) => data[ '@type' ] === 'Person' );
+		expect( people ).toHaveLength( 1 );
+		expect( people[ 0 ] ).toMatchObject( {
+			name: 'Niluthpal Purkayastha',
+			alternateName: 'dhrupo',
+			jobTitle: 'Senior Software Engineer',
+			url: SITE_URL,
+			worksFor: { '@type': 'Organization', name: 'WPManageNinja' },
+		} );
+		expect( people[ 0 ].sameAs ).toEqual( [
+			'https://github.com/dhrupo',
+			'https://linkedin.com/in/niluthpal-purkayastha',
+			'https://profiles.wordpress.org/dhrupo/',
+		] );
+	} );
+} );
