@@ -41,6 +41,17 @@ function terminal_os_enqueue_scripts() {
 add_action( 'wp_enqueue_scripts', 'terminal_os_enqueue_scripts' );
 
 /**
+ * front-page.html renders only the Home page's content, so a latest-posts front page falls back to index.html.
+ *
+ * @param string[] $templates Template candidates.
+ * @return string[]
+ */
+function terminal_os_skip_front_page_template_for_posts( $templates ) {
+	return is_home() ? array() : $templates;
+}
+add_filter( 'frontpage_template_hierarchy', 'terminal_os_skip_front_page_template_for_posts' );
+
+/**
  * Set data-theme before the stylesheet paints, so a saved light theme never flashes dark.
  */
 function terminal_os_print_theme_script() {

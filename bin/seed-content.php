@@ -62,7 +62,7 @@ function terminal_os_seed_create_page( $slug, $title, $content ) {
 
 	$trashed_id = terminal_os_seed_find_trashed_page( $slug );
 	if ( $trashed_id ) {
-		WP_CLI::warning( "Skipped page /{$slug}/: it is in the trash (ID {$trashed_id}). Restore or empty it, then re-run." );
+		WP_CLI::warning( "Skipped page /{$slug}/: it is in the trash (ID {$trashed_id}). Restore it and pick it in Settings > Reading, or empty the trash and re-run." );
 		return 0;
 	}
 
@@ -83,7 +83,9 @@ function terminal_os_seed_create_page( $slug, $title, $content ) {
 	return $page_id;
 }
 
-$terminal_os_home_id = terminal_os_seed_create_page(
+// The seed runs on every wp-env start: only a Home page this run created becomes the front page, and never over a page already picked.
+$terminal_os_home_existed = (bool) get_page_by_path( 'home' );
+$terminal_os_home_id      = terminal_os_seed_create_page(
 	'home',
 	'Home',
 	terminal_os_seed_join_patterns(
@@ -98,8 +100,14 @@ $terminal_os_home_id = terminal_os_seed_create_page(
 	)
 );
 
-if ( $terminal_os_home_id ) {
+$terminal_os_front_page_picked = 'page' === get_option( 'show_on_front' )
+	&& in_array( get_post_status( (int) get_option( 'page_on_front' ) ), array( 'publish', 'private' ), true );
+$terminal_os_home_is_front     = $terminal_os_front_page_picked && (int) get_option( 'page_on_front' ) === $terminal_os_home_id;
+
+if ( $terminal_os_home_id && ! $terminal_os_home_existed && ! $terminal_os_front_page_picked ) {
 	update_option( 'show_on_front', 'page' );
 	update_option( 'page_on_front', $terminal_os_home_id );
+} elseif ( $terminal_os_home_id && ! $terminal_os_home_is_front ) {
+	WP_CLI::log( 'Front page left as is; pick Home in Settings > Reading to show it.' );
 }
 WP_CLI::success( 'Seed done.' );

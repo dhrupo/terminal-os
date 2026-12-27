@@ -51,7 +51,9 @@ test.describe( 'seed-content.php', () => {
 		runSeed();
 		const homeIdsAfterFirstRun = listPageIds( 'any', 'home' );
 
-		runSeed();
+		const output = runSeed();
+
+		expect( output ).not.toContain( 'Front page left as is' );
 
 		expect( listPageIds( 'any', 'home' ) ).toEqual( homeIdsAfterFirstRun );
 		expect( homeIdsAfterFirstRun ).toHaveLength( 1 );
@@ -92,6 +94,102 @@ test.describe( 'seed-content.php', () => {
 			}
 			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
 			runWp( [ 'option', 'update', 'page_on_front', String( homeId ) ] );
+		}
+	} );
+
+	test( '(e) a re-run keeps a front page chosen by hand', () => {
+		const homeId = findHomeId();
+		const otherId = runWp( [ 'post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Other front', '--porcelain' ] );
+		try {
+			runWp( [ 'option', 'update', 'page_on_front', otherId ] );
+
+			const output = runSeed();
+
+			expect( readOption( 'page_on_front' ) ).toBe( otherId );
+			expect( output ).toContain( 'Front page left as is' );
+		} finally {
+			runWp( [ 'option', 'update', 'page_on_front', String( homeId ) ] );
+			runWp( [ 'post', 'delete', otherId, '--force' ] );
+		}
+	} );
+
+	test( '(g) a re-run that recreates Home keeps a page picked as the front page', () => {
+		const originalHomeId = String( findHomeId() );
+		const originalContent = runWp( [ 'post', 'get', originalHomeId, '--field=post_content' ] );
+		const landingId = runWp( [ 'post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Landing', '--porcelain' ] );
+		try {
+			runWp( [ 'option', 'update', 'page_on_front', landingId ] );
+			runWp( [ 'post', 'delete', originalHomeId, '--force' ] );
+
+			const output = runSeed();
+
+			expect( listPageIds( 'publish', 'home' ) ).toHaveLength( 1 );
+			expect( readOption( 'show_on_front' ) ).toBe( 'page' );
+			expect( readOption( 'page_on_front' ) ).toBe( landingId );
+			expect( output ).toContain( 'Front page left as is' );
+		} finally {
+			for ( const homeId of listPageIds( 'publish', 'home' ) ) {
+				runWp( [ 'post', 'update', String( homeId ), `--post_content=${ originalContent }` ] );
+				runWp( [ 'option', 'update', 'page_on_front', String( homeId ) ] );
+			}
+			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
+			runWp( [ 'post', 'delete', landingId, '--force' ] );
+		}
+	} );
+
+	test( '(h) a re-run that recreates Home keeps a private page picked as the front page', () => {
+		const originalHomeId = String( findHomeId() );
+		const originalContent = runWp( [ 'post', 'get', originalHomeId, '--field=post_content' ] );
+		const privateLandingId = runWp( [ 'post', 'create', '--post_type=page', '--post_status=private', '--post_title=Private landing', '--porcelain' ] );
+		try {
+			runWp( [ 'option', 'update', 'page_on_front', privateLandingId ] );
+			runWp( [ 'post', 'delete', originalHomeId, '--force' ] );
+
+			const output = runSeed();
+
+			expect( listPageIds( 'publish', 'home' ) ).toHaveLength( 1 );
+			expect( readOption( 'show_on_front' ) ).toBe( 'page' );
+			expect( readOption( 'page_on_front' ) ).toBe( privateLandingId );
+			expect( output ).toContain( 'Front page left as is' );
+		} finally {
+			for ( const homeId of listPageIds( 'publish', 'home' ) ) {
+				runWp( [ 'post', 'update', String( homeId ), `--post_content=${ originalContent }` ] );
+				runWp( [ 'option', 'update', 'page_on_front', String( homeId ) ] );
+			}
+			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
+			runWp( [ 'post', 'delete', privateLandingId, '--force' ] );
+		}
+	} );
+
+	test( '(f) a re-run never makes a draft Home page the front page', () => {
+		const homeId = String( findHomeId() );
+		try {
+			runWp( [ 'post', 'update', homeId, '--post_status=draft' ] );
+			runWp( [ 'option', 'update', 'show_on_front', 'posts' ] );
+
+			runSeed();
+
+			expect( readOption( 'show_on_front' ) ).toBe( 'posts' );
+		} finally {
+			runWp( [ 'post', 'update', homeId, '--post_status=publish' ] );
+			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
+			runWp( [ 'option', 'update', 'page_on_front', homeId ] );
+		}
+	} );
+} );
+
+test.describe( 'latest posts front page', () => {
+	test( 'lists the posts instead of one post body', async ( { page } ) => {
+		const postId = runWp( [ 'post', 'create', '--post_status=publish', '--post_title=Front list probe', '--porcelain' ] );
+		try {
+			runWp( [ 'option', 'update', 'show_on_front', 'posts' ] );
+
+			await page.goto( '/' );
+
+			await expect( page.getByRole( 'main' ).getByRole( 'link', { name: 'Front list probe' } ) ).toBeVisible();
+		} finally {
+			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
+			runWp( [ 'post', 'delete', postId, '--force' ] );
 		}
 	} );
 } );
