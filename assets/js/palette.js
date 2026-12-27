@@ -112,6 +112,7 @@
 
   function openPalette(){
     if (dialog.open) return;
+    Array.prototype.forEach.call(document.querySelectorAll('dialog[open]'), function(open){ open.close(); });
     input.value = '';
     filtered = filterCommands('');
     selected = 0;

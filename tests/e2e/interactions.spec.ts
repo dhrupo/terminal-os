@@ -78,11 +78,13 @@ test.describe( 'command palette and cheatsheet', () => {
 		await page.goto( '/' );
 		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
 
-		await page.getByRole( 'button', { name: 'Open command palette' } ).click();
+		const opener = page.getByRole( 'button', { name: 'Open command palette' } );
+		await opener.click();
 		await expect( palette ).toBeVisible();
 		await page.keyboard.press( 'Escape' );
 
 		await expect( palette ).toBeHidden();
+		await expect( opener ).toBeFocused();
 	} );
 
 	test( '? opens the shortcut cheatsheet and Esc closes it', async ( { page } ) => {
@@ -96,6 +98,42 @@ test.describe( 'command palette and cheatsheet', () => {
 		await page.keyboard.press( 'Escape' );
 
 		await expect( cheatsheet ).toBeHidden();
+	} );
+
+	test( 'typing in the palette never fires the single-key shortcuts', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.goto( '/' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const input = page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'textbox', { name: 'Command' } );
+		await expect( input ).toBeFocused();
+
+		await page.keyboard.type( 'cst' );
+
+		await expect( input ).toHaveValue( 'cst' );
+		await expect( page ).toHaveURL( /\/$/ );
+		await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', 'dark' );
+	} );
+
+	test( 'opening the palette over the cheatsheet leaves one dialog open', async ( { page } ) => {
+		await page.goto( '/' );
+		await page.keyboard.press( '?' );
+		await expect( page.getByRole( 'dialog', { name: 'Keyboard shortcuts' } ) ).toBeVisible();
+
+		await page.keyboard.press( 'ControlOrMeta+k' );
+
+		await expect( page.getByRole( 'dialog', { name: 'Command palette' } ) ).toBeVisible();
+		await expect( page.locator( 'dialog[open]' ) ).toHaveCount( 1 );
+	} );
+
+	test( 'palette section commands on another page go to that home section', async ( { page } ) => {
+		await page.goto( '/e2e-note-5/' );
+		await expect( page.locator( 'section#about' ) ).toHaveCount( 0 );
+
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'textbox', { name: 'Command' } ).fill( 'nav about' );
+		await page.keyboard.press( 'Enter' );
+
+		await expect( page ).toHaveURL( /\/#about$/ );
 	} );
 
 	test( 'C key opens /cv/ and S key opens /play/', async ( { page } ) => {
