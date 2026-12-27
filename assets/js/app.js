@@ -36,17 +36,20 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function(){ toast.classList.remove('show'); }, 1800);
   }
+  function copyWithTextarea(text){
+    var t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly','');
+    t.style.position = 'absolute'; t.style.left = '-9999px';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); showToast('copied ' + text + ' ✓'); }
+    finally { document.body.removeChild(t); }
+  }
   function copy(text){
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function(){ showToast('copied ' + text + ' ✓'); });
-    } else {
-      var t = document.createElement('textarea');
-      t.value = text; t.setAttribute('readonly','');
-      t.style.position = 'absolute'; t.style.left = '-9999px';
-      document.body.appendChild(t); t.select();
-      try { document.execCommand('copy'); showToast('copied ' + text + ' ✓'); }
-      finally { document.body.removeChild(t); }
-    }
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { copyWithTextarea(text); return; }
+    navigator.clipboard.writeText(text).then(
+      function(){ showToast('copied ' + text + ' ✓'); },
+      function(){ copyWithTextarea(text); }
+    );
   }
   document.addEventListener('click', function(e){
     var el = e.target.closest('[data-copy]');

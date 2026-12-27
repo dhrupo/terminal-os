@@ -27,15 +27,24 @@ function findHomeId() {
 
 test.describe( 'seed-content.php', () => {
 	test( '(a) a first run creates the Home page and makes it the front page', () => {
-		runWp( [ 'post', 'delete', String( findHomeId() ), '--force' ] );
+		const originalHomeId = String( findHomeId() );
+		const originalContent = runWp( [ 'post', 'get', originalHomeId, '--field=post_content' ] );
+		runWp( [ 'post', 'delete', originalHomeId, '--force' ] );
 		expect( listPageIds( 'any', 'home' ) ).toEqual( [] );
 
-		runSeed();
+		try {
+			runSeed();
 
-		const homeIds = listPageIds( 'publish', 'home' );
-		expect( homeIds ).toHaveLength( 1 );
-		expect( readOption( 'show_on_front' ) ).toBe( 'page' );
-		expect( Number( readOption( 'page_on_front' ) ) ).toBe( homeIds[ 0 ] );
+			const homeIds = listPageIds( 'publish', 'home' );
+			expect( homeIds ).toHaveLength( 1 );
+			expect( readOption( 'show_on_front' ) ).toBe( 'page' );
+			expect( Number( readOption( 'page_on_front' ) ) ).toBe( homeIds[ 0 ] );
+		} finally {
+			// Keep hand edits made on the dev site; only the Home page ID changes.
+			for ( const homeId of listPageIds( 'publish', 'home' ) ) {
+				runWp( [ 'post', 'update', String( homeId ), `--post_content=${ originalContent }` ] );
+			}
+		}
 	} );
 
 	test( '(b) a second run keeps the same Home page and front page', () => {

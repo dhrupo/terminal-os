@@ -195,6 +195,19 @@ test.describe( 'command palette and cheatsheet', () => {
 		await expect( page.getByRole( 'status' ) ).toHaveText( '// copied dhrupo@gmail.com ✓' );
 		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'dhrupo@gmail.com' );
 	} );
+
+	test( 'email button still copies and shows a toast when the clipboard API rejects', async ( { page, context } ) => {
+		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await page.addInitScript( () => {
+			navigator.clipboard.writeText = () => Promise.reject( new DOMException( 'Document is not focused.', 'NotAllowedError' ) );
+		} );
+		await page.goto( '/' );
+
+		await page.locator( '.hero' ).getByRole( 'button', { name: 'email' } ).click();
+
+		await expect( page.getByRole( 'status' ) ).toHaveText( '// copied dhrupo@gmail.com ✓' );
+		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'dhrupo@gmail.com' );
+	} );
 } );
 
 test.describe( 'motion', () => {
@@ -236,8 +249,26 @@ test.describe( 'motion', () => {
 		await page.route( 'https://api.github.com/**', ( route ) => route.fulfill( { json: [] } ) );
 		await page.goto( '/' );
 
-		await expect( page.locator( '[data-ticker]' ) ).toHaveText( /^uptime — 7 years coding · \d{2}:\d{2} UTC[+-]\d+$/ );
+		await expect( page.locator( '[data-ticker]' ) ).toHaveText( /^uptime — 7 years coding · \d{2}:\d{2} UTC[+-]\d+(:\d{2})?$/ );
 	} );
+
+	for ( const { timezoneId, offset } of [
+		{ timezoneId: 'Asia/Kolkata', offset: 'UTC+5:30' },
+		{ timezoneId: 'America/St_Johns', offset: 'UTC-3:30' },
+		{ timezoneId: 'Asia/Dhaka', offset: 'UTC+6' },
+		{ timezoneId: 'America/New_York', offset: 'UTC-5' },
+	] ) {
+		test.describe( `in ${ timezoneId }`, () => {
+			test.use( { timezoneId } );
+
+			test( `footer ticker shows ${ offset }`, async ( { page } ) => {
+				await page.route( 'https://api.github.com/**', ( route ) => route.fulfill( { json: [] } ) );
+				await page.goto( '/' );
+
+				await expect( page.locator( '[data-ticker]' ) ).toHaveText( new RegExp( ` ${ offset.replace( '+', '\\+' ) }$` ) );
+			} );
+		} );
+	}
 
 	test( 'scroll progress bar grows as the page scrolls', async ( { page } ) => {
 		await page.goto( '/' );

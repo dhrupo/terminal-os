@@ -35,8 +35,9 @@
     var mm = String(d.getMinutes()).padStart(2, '0');
     var offsetMin = -d.getTimezoneOffset();
     var sign = offsetMin >= 0 ? '+' : '-';
-    var offH = Math.abs(Math.floor(offsetMin / 60));
-    return hh + ':' + mm + ' UTC' + sign + offH;
+    var offH = Math.floor(Math.abs(offsetMin) / 60);
+    var offM = Math.abs(offsetMin) % 60;
+    return hh + ':' + mm + ' UTC' + sign + offH + (offM ? ':' + String(offM).padStart(2, '0') : '');
   }
 
   function render(commit){
