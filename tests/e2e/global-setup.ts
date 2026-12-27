@@ -5,6 +5,11 @@ export const NOTE_FIXTURES = {
 	draft: 'e2e draft note',
 };
 
+export const SINGULAR_FIXTURES = [
+	{ type: 'post', slug: 'e2e-single-post', title: 'e2e single post', body: 'Full body of the e2e single post, past any excerpt.' },
+	{ type: 'page', slug: 'e2e-single-page', title: 'e2e single page', body: 'Full body of the e2e single page, past any excerpt.' },
+];
+
 // Create-if-missing by slug, so parallel or repeated runs never duplicate posts.
 // Dates are minutes before now, so the fixtures are the newest posts on a fresh site.
 const createNoteFixtures = `
@@ -30,6 +35,26 @@ foreach ( $posts as $post ) {
 }
 `;
 
+// Dated 2001 so the single post never shows among the newest notes on the home page.
+const createSingularFixtures = `
+$fixtures = json_decode( '${ JSON.stringify( SINGULAR_FIXTURES ) }', true );
+foreach ( $fixtures as $fixture ) {
+	$slug = $fixture['slug'];
+	if ( get_page_by_path( $slug, OBJECT, $fixture['type'] ) ) {
+		continue;
+	}
+	wp_insert_post( array(
+		'post_type'    => $fixture['type'],
+		'post_title'   => $fixture['title'],
+		'post_name'    => $slug,
+		'post_status'  => 'publish',
+		'post_date'    => '2001-01-01 00:00:00',
+		'post_content' => '<!-- wp:paragraph --><p>' . $fixture['body'] . '</p><!-- /wp:paragraph -->',
+		'post_excerpt' => 'Short excerpt only.',
+	) );
+}
+`;
+
 export default function globalSetup() {
-	runWp( [ 'eval', createNoteFixtures ] );
+	runWp( [ 'eval', createNoteFixtures + createSingularFixtures ] );
 }
