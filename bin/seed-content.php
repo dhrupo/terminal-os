@@ -65,6 +65,7 @@ $terminal_os_home_id = terminal_os_seed_create_page(
 			'terminal-os/home-about',
 			'terminal-os/home-work',
 			'terminal-os/home-projects',
+			'terminal-os/home-notes',
 			'terminal-os/home-contact',
 		)
 	)
