@@ -599,3 +599,10 @@ h3.cmd::after {
   .ticker { display: none; }
   main { padding-bottom: 24px; }
 }
+
+/* ── Block theme: whole-card links ───────────────────────────── */
+.work-card, .project-card { position: relative; }
+.work-card h3 a, .project-card h4 a { color: inherit; }
+.work-card h3 a::after, .project-card h4 a::after { content: ""; position: absolute; inset: 0; }
+.work-card h3 a:hover, .project-card h4 a:hover { text-decoration: none; }
+.work-card:focus-within, .project-card:focus-within { border-color: var(--prompt); }
