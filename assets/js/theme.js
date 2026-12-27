@@ -27,7 +27,8 @@
   document.addEventListener('keydown', function(e){
     if (e.key === 't' && !e.metaKey && !e.ctrlKey && !e.altKey &&
         document.activeElement.tagName !== 'INPUT' &&
-        document.activeElement.tagName !== 'TEXTAREA') {
+        document.activeElement.tagName !== 'TEXTAREA' &&
+        !document.activeElement.closest('#palette')) {
       setTheme(window.__theme.get() === 'dark' ? 'light' : 'dark');
     }
   });

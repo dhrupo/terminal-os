@@ -79,7 +79,7 @@
   var lastKeyAt = 0;
   document.addEventListener('keydown', function(e){
     var inField = ['INPUT','TEXTAREA'].indexOf(document.activeElement.tagName) !== -1;
-    if (inField) return;
+    if (inField || document.activeElement.closest('#palette')) return;
 
     if (e.key === '?') { e.preventDefault(); openCheat(); return; }
     if (e.key === 'Escape') { closeCheat(); return; }

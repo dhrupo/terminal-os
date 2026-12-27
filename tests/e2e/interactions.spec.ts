@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 const HERO_NAME = 'Niluthpal Purkayastha';
 
-async function readTheme( page: Page ) {
-	return page.locator( 'html' ).getAttribute( 'data-theme' );
+async function expectTheme( page: Page, theme: 'light' | 'dark' ) {
+	await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', theme );
 }
 
 test.describe( 'theme', () => {
@@ -28,11 +28,11 @@ test.describe( 'theme', () => {
 	test( 'with nothing saved, the theme follows the OS preference', async ( { page } ) => {
 		await page.emulateMedia( { colorScheme: 'light' } );
 		await page.goto( '/' );
-		expect( await readTheme( page ) ).toBe( 'light' );
+		await expectTheme( page, 'light' );
 
 		await page.emulateMedia( { colorScheme: 'dark' } );
 		await page.reload();
-		expect( await readTheme( page ) ).toBe( 'dark' );
+		await expectTheme( page, 'dark' );
 	} );
 
 	test( 'toggle button switches the theme and the choice survives a reload', async ( { page } ) => {
@@ -43,10 +43,10 @@ test.describe( 'theme', () => {
 
 		await toggle.click();
 
-		expect( await readTheme( page ) ).toBe( 'light' );
+		await expectTheme( page, 'light' );
 		await expect( toggle ).toHaveAttribute( 'aria-pressed', 'false' );
 		await page.reload();
-		expect( await readTheme( page ) ).toBe( 'light' );
+		await expectTheme( page, 'light' );
 	} );
 
 	test( 'T key toggles the theme', async ( { page } ) => {
@@ -112,6 +112,46 @@ test.describe( 'command palette and cheatsheet', () => {
 		await expect( input ).toHaveValue( 'cst' );
 		await expect( page ).toHaveURL( /\/$/ );
 		await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', 'dark' );
+	} );
+
+	test( 'keys pressed on the focused palette list never fire the single-key shortcuts', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.goto( '/' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		await expect( palette.getByRole( 'textbox', { name: 'Command' } ) ).toBeFocused();
+		await page.keyboard.press( 'Tab' );
+		await expect( palette.getByRole( 'listbox', { name: 'Commands' } ) ).toBeFocused();
+
+		await page.keyboard.press( '?' );
+		await page.keyboard.press( 't' );
+		await page.keyboard.press( 'c' );
+
+		await expect( palette ).toBeVisible();
+		await expect( page.locator( 'dialog[open]' ) ).toHaveCount( 1 );
+		await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', 'dark' );
+		await expect( page ).toHaveURL( /\/$/ );
+	} );
+
+	test( 'arrow keys and Enter work on the focused palette list', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.goto( '/' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		await palette.getByRole( 'textbox', { name: 'Command' } ).fill( 'theme' );
+		const options = palette.getByRole( 'option' );
+		await expect( options ).toHaveText( [ 'themedark', 'themelight', 'themetoggle' ] );
+		await page.keyboard.press( 'Tab' );
+		await expect( palette.getByRole( 'listbox', { name: 'Commands' } ) ).toBeFocused();
+
+		await page.keyboard.press( 'ArrowDown' );
+		await page.keyboard.press( 'ArrowDown' );
+		await page.keyboard.press( 'ArrowUp' );
+		await expect( options.nth( 1 ) ).toHaveAttribute( 'aria-selected', 'true' );
+		await page.keyboard.press( 'Enter' );
+
+		await expect( palette ).toBeHidden();
+		await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', 'light' );
 	} );
 
 	test( 'opening the palette over the cheatsheet leaves one dialog open', async ( { page } ) => {

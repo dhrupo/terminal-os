@@ -127,7 +127,7 @@
     selected = 0;
     render();
   });
-  input.addEventListener('keydown', function(e){
+  dialog.addEventListener('keydown', function(e){
     if (e.key === 'ArrowDown') { e.preventDefault(); selected = Math.min(selected + 1, filtered.length - 1); render(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); selected = Math.max(selected - 1, 0); render(); }
     else if (e.key === 'Enter') { e.preventDefault(); runIdx(selected); }

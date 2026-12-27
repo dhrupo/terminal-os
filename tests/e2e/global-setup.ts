@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { runWp } from './wp-cli';
 
 export const NOTE_FIXTURES = {
 	published: [ 'e2e note 1', 'e2e note 2', 'e2e note 3', 'e2e note 4', 'e2e note 5' ],
@@ -31,8 +31,5 @@ foreach ( $posts as $post ) {
 `;
 
 export default function globalSetup() {
-	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'wp', 'eval', createNoteFixtures ], {
-		stdio: 'pipe',
-		env: { ...process.env, NODE_OPTIONS: '--dns-result-order=ipv4first --no-network-family-autoselection' },
-	} );
+	runWp( [ 'eval', createNoteFixtures ] );
 }

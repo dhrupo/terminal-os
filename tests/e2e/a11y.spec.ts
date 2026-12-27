@@ -55,3 +55,27 @@ for ( const colorScheme of [ 'light', 'dark' ] as const ) {
 		} );
 	} );
 }
+
+// axe cannot measure gradient text, so pin the PLAY gradient to the light theme's AA colours.
+test.describe( 'PLAY link, light theme', () => {
+	test.use( { colorScheme: 'light' } );
+
+	test( 'PLAY gradient uses the light theme colours, not the dark ones', async ( { page } ) => {
+		await page.goto( '/' );
+		const play = page.getByRole( 'link', { name: '▶ PLAY', exact: true } );
+
+		await expect( play ).toHaveCSS( 'background-image', /rgb\(25, 110, 47\)/ );
+		await expect( play ).not.toHaveCSS( 'background-image', /rgb\(86, 211, 100\)/ );
+	} );
+} );
+
+test.describe( 'without JavaScript', () => {
+	test.use( { javaScriptEnabled: false } );
+
+	test( 'page still gets the dark theme colours', async ( { page } ) => {
+		await page.goto( '/' );
+
+		await expect( page.locator( 'body' ) ).toHaveCSS( 'background-color', 'rgb(13, 17, 23)' );
+		await expect( page.locator( 'body' ) ).toHaveCSS( 'color', 'rgb(201, 209, 217)' );
+	} );
+} );

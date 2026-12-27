@@ -1,18 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { runWp } from './wp-cli';
 
 // These tests change the shared site, so playwright.config.ts runs them alone, before every other spec.
 test.describe.configure( { mode: 'serial' } );
 
 const SEED_FILE = 'wp-content/themes/terminal-os/bin/seed-content.php';
-
-function runWp( args: string[] ) {
-	return execFileSync( 'npx', [ 'wp-env', 'run', 'cli', 'wp', ...args ], {
-		encoding: 'utf8',
-		stdio: [ 'ignore', 'pipe', 'pipe' ],
-		env: { ...process.env, NODE_OPTIONS: '--dns-result-order=ipv4first --no-network-family-autoselection' },
-	} ).trim();
-}
 
 function runSeed() {
 	return runWp( [ 'eval-file', SEED_FILE ] );
