@@ -5,9 +5,7 @@
  * @package terminal-os
  */
 
-if ( ! defined( 'TERMINAL_OS_LIVE_URL' ) ) {
-	define( 'TERMINAL_OS_LIVE_URL', 'https://dhrupo.dev/' );
-}
+define( 'TERMINAL_OS_LIVE_URL', 'https://dhrupo.dev/' );
 
 /**
  * Enqueue the site stylesheet.

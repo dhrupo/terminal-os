@@ -15,7 +15,6 @@
     root.setAttribute('data-theme', theme);
     try { localStorage.setItem('theme', theme); } catch(e) {}
     syncBtn(theme);
-    window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: theme } }));
   }
 
   btn.addEventListener('click', function(){
