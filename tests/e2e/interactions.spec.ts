@@ -67,7 +67,7 @@ test.describe( 'command palette and cheatsheet', () => {
 
 		await page.keyboard.press( 'ControlOrMeta+k' );
 		await expect( palette ).toBeVisible();
-		await palette.getByRole( 'textbox', { name: 'Command' } ).fill( 'cv' );
+		await palette.getByRole( 'combobox', { name: 'Command' } ).fill( 'cv' );
 		await expect( palette.getByRole( 'option' ).first() ).toContainText( 'cv' );
 		await page.keyboard.press( 'Enter' );
 
@@ -104,7 +104,7 @@ test.describe( 'command palette and cheatsheet', () => {
 		await page.emulateMedia( { colorScheme: 'dark' } );
 		await page.goto( '/' );
 		await page.keyboard.press( 'ControlOrMeta+k' );
-		const input = page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'textbox', { name: 'Command' } );
+		const input = page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'combobox', { name: 'Command' } );
 		await expect( input ).toBeFocused();
 
 		await page.keyboard.type( 'cst' );
@@ -119,7 +119,7 @@ test.describe( 'command palette and cheatsheet', () => {
 		await page.goto( '/' );
 		await page.keyboard.press( 'ControlOrMeta+k' );
 		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
-		await expect( palette.getByRole( 'textbox', { name: 'Command' } ) ).toBeFocused();
+		await expect( palette.getByRole( 'combobox', { name: 'Command' } ) ).toBeFocused();
 		await page.keyboard.press( 'Tab' );
 		await expect( palette.getByRole( 'listbox', { name: 'Commands' } ) ).toBeFocused();
 
@@ -138,7 +138,7 @@ test.describe( 'command palette and cheatsheet', () => {
 		await page.goto( '/' );
 		await page.keyboard.press( 'ControlOrMeta+k' );
 		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
-		await palette.getByRole( 'textbox', { name: 'Command' } ).fill( 'theme' );
+		await palette.getByRole( 'combobox', { name: 'Command' } ).fill( 'theme' );
 		const options = palette.getByRole( 'option' );
 		await expect( options ).toHaveText( [ 'themedark', 'themelight', 'themetoggle' ] );
 		await page.keyboard.press( 'Tab' );
@@ -152,6 +152,92 @@ test.describe( 'command palette and cheatsheet', () => {
 
 		await expect( palette ).toBeHidden();
 		await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', 'light' );
+	} );
+
+	test( 'a recently run command that does not match the query is not offered', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'light' } );
+		await page.goto( '/' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		const input = palette.getByRole( 'combobox', { name: 'Command' } );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await input.fill( 'theme dark' );
+		await page.keyboard.press( 'Enter' );
+		await expectTheme( page, 'dark' );
+
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await input.fill( 'github' );
+
+		await expect( palette.getByRole( 'option' ) ).toHaveText( [ 'copygithub url', 'opengithub' ] );
+	} );
+
+	test( 'the palette input points screen readers at the selected command', async ( { page } ) => {
+		await page.goto( '/' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		const input = palette.getByRole( 'combobox', { name: 'Command' } );
+		await expect( input ).toBeFocused();
+		await expect( input ).toHaveAttribute( 'aria-controls', 'palette-list' );
+
+		await page.keyboard.press( 'ArrowDown' );
+
+		const selectedId = await palette.getByRole( 'option', { selected: true } ).getAttribute( 'id' );
+		expect( selectedId ).toBeTruthy();
+		await expect( input ).toHaveAttribute( 'aria-activedescendant', selectedId! );
+		await expect( palette.getByRole( 'option' ).nth( 1 ) ).toHaveAttribute( 'id', selectedId! );
+
+		await input.fill( 'zzzqqq' );
+		await expect( input ).not.toHaveAttribute( 'aria-activedescendant' );
+	} );
+
+	test( 'arrowing to the last command keeps it in view', async ( { page } ) => {
+		await page.goto( '/' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const options = page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'option' );
+		await expect( options ).toHaveCount( 16 );
+
+		for ( let i = 0; i < 15; i++ ) {
+			await page.keyboard.press( 'ArrowDown' );
+		}
+
+		await expect( options.last() ).toHaveAttribute( 'aria-selected', 'true' );
+		await expect( options.last() ).toBeInViewport( { ratio: 1 } );
+	} );
+
+	for ( const colorScheme of [ 'light', 'dark' ] as const ) {
+		test( `the selected command has a solid side bar in ${ colorScheme } theme`, async ( { page } ) => {
+			await page.emulateMedia( { colorScheme } );
+			await page.goto( '/' );
+			await page.keyboard.press( 'ControlOrMeta+k' );
+			const options = page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'option' );
+			const promptColor = await page.evaluate( () => {
+				const probe = document.createElement( 'span' );
+				probe.style.color = 'var(--prompt)';
+				document.body.appendChild( probe );
+				const color = getComputedStyle( probe ).color;
+				probe.remove();
+				return color;
+			} );
+
+			await expect( options.first() ).toHaveCSS( 'box-shadow', `${ promptColor } 3px 0px 0px 0px inset` );
+			await expect( options.nth( 1 ) ).toHaveCSS( 'box-shadow', 'none' );
+		} );
+	}
+
+	test( 'palette section jump does not animate under reduced motion', async ( { page } ) => {
+		await page.emulateMedia( { reducedMotion: 'reduce' } );
+		await page.goto( '/' );
+		await page.evaluate( () => {
+			( window as any ).scrollEvents = 0;
+			window.addEventListener( 'scroll', () => { ( window as any ).scrollEvents++; } );
+		} );
+
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'combobox', { name: 'Command' } ).fill( 'nav contact' );
+		await page.keyboard.press( 'Enter' );
+
+		await expect( page.locator( 'section#contact' ) ).toBeInViewport();
+		await page.waitForTimeout( 600 );
+		expect( await page.evaluate( () => ( window as any ).scrollEvents ) ).toBeLessThanOrEqual( 1 );
 	} );
 
 	test( 'opening the palette over the cheatsheet leaves one dialog open', async ( { page } ) => {
@@ -170,7 +256,7 @@ test.describe( 'command palette and cheatsheet', () => {
 		await expect( page.locator( 'section#about' ) ).toHaveCount( 0 );
 
 		await page.keyboard.press( 'ControlOrMeta+k' );
-		await page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'textbox', { name: 'Command' } ).fill( 'nav about' );
+		await page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'combobox', { name: 'Command' } ).fill( 'nav about' );
 		await page.keyboard.press( 'Enter' );
 
 		await expect( page ).toHaveURL( /\/#about$/ );

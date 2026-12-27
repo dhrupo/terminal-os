@@ -32,7 +32,7 @@
     closePalette();
     var el = document.querySelector(hash);
     if (!el) { window.location.href = '/' + hash; return; }
-    el.scrollIntoView({ behavior: 'smooth' });
+    el.scrollIntoView();
   }
   function openUrl(url){
     closePalette();
@@ -70,7 +70,7 @@
         var key = c.cat + ' ' + c.name;
         var s = score(q, key);
         var recentBonus = recent.indexOf(key) > -1 ? 100 - recent.indexOf(key) : 0;
-        return { c: c, s: s + recentBonus };
+        return { c: c, s: s > 0 ? s + recentBonus : 0 };
       })
       .filter(function(x){ return x.s > 0; })
       .sort(function(a,b){ return b.s - a.s; });
@@ -83,6 +83,7 @@
     filtered.forEach(function(c, i){
       var li = document.createElement('li');
       li.setAttribute('role', 'option');
+      li.id = 'palette-option-' + i;
       li.setAttribute('aria-selected', i === selected ? 'true' : 'false');
       li.dataset.idx = String(i);
 
@@ -99,6 +100,14 @@
       li.addEventListener('click', function(){ runIdx(i); });
       list.appendChild(li);
     });
+    showSelectedOption();
+  }
+
+  function showSelectedOption(){
+    var li = list.children[selected];
+    if (!li) { input.removeAttribute('aria-activedescendant'); return; }
+    input.setAttribute('aria-activedescendant', li.id);
+    li.scrollIntoView({ block: 'nearest' });
   }
 
   function runIdx(i){

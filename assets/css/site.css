@@ -377,7 +377,7 @@ h3.cmd::after {
   padding: 8px 16px; cursor: pointer; display: flex; gap: 14px;
   font-size: 13px;
 }
-.palette-list li[aria-selected="true"] { background: color-mix(in srgb, var(--prompt) 14%, transparent); color: var(--prompt); }
+.palette-list li[aria-selected="true"] { background: color-mix(in srgb, var(--prompt) 14%, transparent); color: var(--prompt); box-shadow: inset 3px 0 0 var(--prompt); }
 .palette-list .pl-cat { color: var(--cmd); min-width: 80px; }
 .palette-list .pl-name { color: var(--fg-strong); }
 .palette-hint {
