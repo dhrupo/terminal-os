@@ -208,6 +208,18 @@ test.describe( 'command palette and cheatsheet', () => {
 		await expect( page.getByRole( 'status' ) ).toHaveText( '// copied dhrupo@gmail.com ✓' );
 		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'dhrupo@gmail.com' );
 	} );
+
+	test( 'email button shows a failure toast when both copy paths fail', async ( { page } ) => {
+		await page.addInitScript( () => {
+			navigator.clipboard.writeText = () => Promise.reject( new DOMException( 'Document is not focused.', 'NotAllowedError' ) );
+			document.execCommand = () => false;
+		} );
+		await page.goto( '/' );
+
+		await page.locator( '.hero' ).getByRole( 'button', { name: 'email' } ).click();
+
+		await expect( page.getByRole( 'status' ) ).toHaveText( '// copy failed — dhrupo@gmail.com' );
+	} );
 } );
 
 test.describe( 'motion', () => {
@@ -262,6 +274,7 @@ test.describe( 'motion', () => {
 			test.use( { timezoneId } );
 
 			test( `footer ticker shows ${ offset }`, async ( { page } ) => {
+				await page.clock.setFixedTime( new Date( '2027-01-15T12:00:00Z' ) );
 				await page.route( 'https://api.github.com/**', ( route ) => route.fulfill( { json: [] } ) );
 				await page.goto( '/' );
 

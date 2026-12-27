@@ -41,8 +41,10 @@
     t.value = text; t.setAttribute('readonly','');
     t.style.position = 'absolute'; t.style.left = '-9999px';
     document.body.appendChild(t); t.select();
-    try { document.execCommand('copy'); showToast('copied ' + text + ' ✓'); }
+    var copied = false;
+    try { copied = document.execCommand('copy'); }
     finally { document.body.removeChild(t); }
+    showToast(copied ? 'copied ' + text + ' ✓' : 'copy failed — ' + text);
   }
   function copy(text){
     if (!navigator.clipboard || !navigator.clipboard.writeText) { copyWithTextarea(text); return; }
