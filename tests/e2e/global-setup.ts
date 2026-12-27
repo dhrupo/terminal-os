@@ -6,8 +6,8 @@ export const NOTE_FIXTURES = {
 };
 
 export const SINGULAR_FIXTURES = [
-	{ type: 'post', title: 'e2e single post', body: 'Full body of the e2e single post, past any excerpt.' },
-	{ type: 'page', title: 'e2e single page', body: 'Full body of the e2e single page, past any excerpt.' },
+	{ type: 'post', slug: 'e2e-single-post', title: 'e2e single post', body: 'Full body of the e2e single post, past any excerpt.' },
+	{ type: 'page', slug: 'e2e-single-page', title: 'e2e single page', body: 'Full body of the e2e single page, past any excerpt.' },
 ];
 
 // Create-if-missing by slug, so parallel or repeated runs never duplicate posts.
@@ -39,7 +39,7 @@ foreach ( $posts as $post ) {
 const createSingularFixtures = `
 $fixtures = json_decode( '${ JSON.stringify( SINGULAR_FIXTURES ) }', true );
 foreach ( $fixtures as $fixture ) {
-	$slug = sanitize_title( $fixture['title'] );
+	$slug = $fixture['slug'];
 	if ( get_page_by_path( $slug, OBJECT, $fixture['type'] ) ) {
 		continue;
 	}

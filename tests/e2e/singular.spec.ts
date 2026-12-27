@@ -4,7 +4,7 @@ import { SINGULAR_FIXTURES } from './global-setup';
 test.describe( 'single post and page', () => {
 	for ( const fixture of SINGULAR_FIXTURES ) {
 		test( `a ${ fixture.type } shows its title and full content, not the excerpt`, async ( { page } ) => {
-			await page.goto( `/${ fixture.title.replace( / /g, '-' ) }/` );
+			await page.goto( `/${ fixture.slug }/` );
 
 			const main = page.locator( 'main' );
 			await expect( main.getByRole( 'heading', { level: 1 } ) ).toHaveText( fixture.title );
