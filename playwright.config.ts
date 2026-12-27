@@ -12,5 +12,14 @@ export default defineConfig({
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
 	},
-	projects: [ { name: 'chromium', use: { ...devices[ 'Desktop Chrome' ] } } ],
+	projects: [
+		{ name: 'seed', testMatch: /seed\.spec\.ts/, workers: 1 },
+		{ name: 'auth', testMatch: /auth\.setup\.ts/ },
+		{
+			name: 'chromium',
+			testIgnore: /seed\.spec\.ts/,
+			dependencies: [ 'seed', 'auth' ],
+			use: { ...devices[ 'Desktop Chrome' ] },
+		},
+	],
 });

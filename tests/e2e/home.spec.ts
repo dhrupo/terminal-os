@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { ADMIN_STATE_FILE } from './auth-state';
 
 test.describe( 'home page shell', () => {
 	test( 'header shows the brand and the primary nav links', async ( { page } ) => {
@@ -120,21 +121,15 @@ test.describe( 'home page sections', () => {
 		await expect( contact.getByRole( 'link', { name: 'profiles.wordpress.org/dhrupo' } ) ).toHaveAttribute( 'href', 'https://profiles.wordpress.org/dhrupo/' );
 		await expect( contact ).toContainText( 'Sylhet, Bangladesh' );
 	} );
+} );
+
+test.describe( 'home page in the editor', () => {
+	test.use( { storageState: ADMIN_STATE_FILE } );
 
 	test( 'the Home page opens in the editor with every block valid', async ( { page } ) => {
-		await page.goto( '/wp-login.php' );
-		await page.getByLabel( 'Username or Email Address' ).fill( 'admin' );
-		await page.getByLabel( 'Password', { exact: true } ).fill( 'password' );
-		await page.getByRole( 'button', { name: 'Log In' } ).click();
-		await expect( page ).toHaveURL( /wp-admin/ );
-
-		const homeId = await page.evaluate( async () => {
-			const response = await fetch( '/wp-json/wp/v2/pages?slug=home&_fields=id', {
-				headers: { 'X-WP-Nonce': ( window as any ).wpApiSettings?.nonce ?? '' },
-			} );
-			const pages = await response.json();
-			return pages[ 0 ]?.id;
-		} );
+		const pagesResponse = await page.request.get( '/wp-json/wp/v2/pages?slug=home&_fields=id' );
+		expect( pagesResponse.ok() ).toBe( true );
+		const homeId = ( await pagesResponse.json() )[ 0 ]?.id;
 		expect( homeId ).toBeTruthy();
 
 		await page.goto( `/wp-admin/post.php?post=${ homeId }&action=edit` );

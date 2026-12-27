@@ -25,18 +25,45 @@ function terminal_os_seed_join_patterns( array $pattern_slugs ) {
 }
 
 /**
- * Create a published page unless one with the slug exists.
+ * Find a trashed page that was published under the slug.
+ *
+ * @param string $slug Page slug.
+ * @return int Page ID, or 0 when none.
+ */
+function terminal_os_seed_find_trashed_page( $slug ) {
+	// Trashing renames the slug to "<slug>__trashed" and keeps the original in this meta.
+	$trashed_ids = get_posts(
+		array(
+			'post_type'   => 'page',
+			'post_status' => 'trash',
+			'meta_key'    => '_wp_desired_post_slug', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			'meta_value'  => $slug, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'fields'      => 'ids',
+			'numberposts' => 1,
+		)
+	);
+	return $trashed_ids ? (int) $trashed_ids[0] : 0;
+}
+
+/**
+ * Create a published page unless one with the slug exists or sits in the trash.
  *
  * @param string $slug    Page slug.
  * @param string $title   Page title.
  * @param string $content Block markup.
- * @return int Page ID.
+ * @return int Page ID, or 0 when a trashed page holds the slug.
  */
 function terminal_os_seed_create_page( $slug, $title, $content ) {
 	$existing = get_page_by_path( $slug );
 	if ( $existing ) {
 		WP_CLI::log( "Kept page /{$slug}/ (ID {$existing->ID})." );
 		return $existing->ID;
+	}
+
+	$trashed_id = terminal_os_seed_find_trashed_page( $slug );
+	if ( $trashed_id ) {
+		WP_CLI::warning( "Skipped page /{$slug}/: it is in the trash (ID {$trashed_id}). Restore or empty it, then re-run." );
+		return 0;
 	}
 
 	$page_id = wp_insert_post(
@@ -71,6 +98,8 @@ $terminal_os_home_id = terminal_os_seed_create_page(
 	)
 );
 
-update_option( 'show_on_front', 'page' );
-update_option( 'page_on_front', $terminal_os_home_id );
+if ( $terminal_os_home_id ) {
+	update_option( 'show_on_front', 'page' );
+	update_option( 'page_on_front', $terminal_os_home_id );
+}
 WP_CLI::success( 'Seed done.' );
