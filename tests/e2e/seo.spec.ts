@@ -19,8 +19,23 @@ test.describe( 'home page head', () => {
 		await expect( og( 'description' ) ).toHaveAttribute( 'content', /700K\+ sites/ );
 		await expect( og( 'url' ) ).toHaveAttribute( 'content', SITE_URL );
 		await expect( og( 'type' ) ).toHaveAttribute( 'content', 'profile' );
-		await expect( og( 'image' ) ).toHaveAttribute( 'content', /\/assets\/img\/og-cover\.svg$/ );
+		await expect( og( 'image:width' ) ).toHaveAttribute( 'content', '1200' );
+		await expect( og( 'image:height' ) ).toHaveAttribute( 'content', '630' );
 		await expect( page.locator( 'meta[name="twitter:card"]' ) ).toHaveAttribute( 'content', 'summary_large_image' );
+	} );
+
+	// Facebook, LinkedIn, X and Slack drop SVG share images, so the card must be a raster file.
+	test( 'og:image is a 1200x630 PNG', async ( { page, request } ) => {
+		await page.goto( '/' );
+		const imageUrl = await page.locator( 'meta[property="og:image"]' ).getAttribute( 'content' );
+		expect( imageUrl ).toMatch( /\/assets\/img\/og-cover\.png$/ );
+
+		const response = await request.get( imageUrl! );
+
+		expect( response.status() ).toBe( 200 );
+		expect( response.headers()[ 'content-type' ] ).toBe( 'image/png' );
+		const png = await response.body();
+		expect( { width: png.readUInt32BE( 16 ), height: png.readUInt32BE( 20 ) } ).toEqual( { width: 1200, height: 630 } );
 	} );
 
 	test( 'has Person JSON-LD for Niluthpal Purkayastha', async ( { page } ) => {

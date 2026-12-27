@@ -98,11 +98,13 @@ function terminal_os_print_home_meta() {
 	$title       = 'Niluthpal Purkayastha (dhrupo) — Senior Software Engineer';
 	$description = 'Senior Software Engineer at WPManageNinja. I build WordPress products used on 700K+ sites (Fluent Forms, Fluent Player) and small AI dev-tooling on the side.';
 	$og_tags     = array(
-		'og:title'       => $title,
-		'og:description' => 'WordPress products for 700K+ sites · AI dev-tooling on the side.',
-		'og:url'         => TERMINAL_OS_LIVE_URL,
-		'og:type'        => 'profile',
-		'og:image'       => get_theme_file_uri( 'assets/img/og-cover.svg' ),
+		'og:title'        => $title,
+		'og:description'  => 'WordPress products for 700K+ sites · AI dev-tooling on the side.',
+		'og:url'          => TERMINAL_OS_LIVE_URL,
+		'og:type'         => 'profile',
+		'og:image'        => get_theme_file_uri( 'assets/img/og-cover.png' ),
+		'og:image:width'  => '1200',
+		'og:image:height' => '630',
 	);
 
 	printf( '<link rel="canonical" href="%s">' . "\n", esc_url( TERMINAL_OS_LIVE_URL ) );
