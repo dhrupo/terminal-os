@@ -1,0 +1,173 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const HERO_NAME = 'Niluthpal Purkayastha';
+
+async function readTheme( page: Page ) {
+	return page.locator( 'html' ).getAttribute( 'data-theme' );
+}
+
+test.describe( 'theme', () => {
+	test( 'head script applies the saved theme over the OS preference', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.addInitScript( () => localStorage.setItem( 'theme', 'light' ) );
+		const themeAtParse: string[] = [];
+		await page.exposeFunction( 'recordThemeAtParse', ( theme: string ) => themeAtParse.push( theme ) );
+		await page.addInitScript( () => {
+			document.addEventListener( 'readystatechange', () => {
+				if ( document.readyState === 'interactive' ) {
+					( window as any ).recordThemeAtParse( document.documentElement.getAttribute( 'data-theme' ) );
+				}
+			} );
+		} );
+
+		await page.goto( '/' );
+
+		await expect.poll( () => themeAtParse ).toEqual( [ 'light' ] );
+	} );
+
+	test( 'with nothing saved, the theme follows the OS preference', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'light' } );
+		await page.goto( '/' );
+		expect( await readTheme( page ) ).toBe( 'light' );
+
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.reload();
+		expect( await readTheme( page ) ).toBe( 'dark' );
+	} );
+
+	test( 'toggle button switches the theme and the choice survives a reload', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.goto( '/' );
+		const toggle = page.getByRole( 'button', { name: 'Toggle color theme' } );
+		await expect( toggle ).toHaveAttribute( 'aria-pressed', 'true' );
+
+		await toggle.click();
+
+		expect( await readTheme( page ) ).toBe( 'light' );
+		await expect( toggle ).toHaveAttribute( 'aria-pressed', 'false' );
+		await page.reload();
+		expect( await readTheme( page ) ).toBe( 'light' );
+	} );
+
+	test( 'T key toggles the theme', async ( { page } ) => {
+		await page.emulateMedia( { colorScheme: 'dark' } );
+		await page.goto( '/' );
+
+		await page.keyboard.press( 't' );
+
+		await expect( page.locator( 'html' ) ).toHaveAttribute( 'data-theme', 'light' );
+	} );
+} );
+
+test.describe( 'command palette and cheatsheet', () => {
+	test( 'Cmd/Ctrl+K opens the palette and running "cv" goes to /cv/', async ( { page } ) => {
+		await page.goto( '/' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		await expect( palette ).toBeHidden();
+
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await expect( palette ).toBeVisible();
+		await palette.getByRole( 'textbox', { name: 'Command' } ).fill( 'cv' );
+		await expect( palette.getByRole( 'option' ).first() ).toContainText( 'cv' );
+		await page.keyboard.press( 'Enter' );
+
+		await expect( page ).toHaveURL( /\/cv\/$/ );
+	} );
+
+	test( 'header button opens the palette and Esc closes it', async ( { page } ) => {
+		await page.goto( '/' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+
+		await page.getByRole( 'button', { name: 'Open command palette' } ).click();
+		await expect( palette ).toBeVisible();
+		await page.keyboard.press( 'Escape' );
+
+		await expect( palette ).toBeHidden();
+	} );
+
+	test( '? opens the shortcut cheatsheet and Esc closes it', async ( { page } ) => {
+		await page.goto( '/' );
+		const cheatsheet = page.getByRole( 'dialog', { name: 'Keyboard shortcuts' } );
+		await expect( cheatsheet ).toBeHidden();
+
+		await page.keyboard.press( '?' );
+		await expect( cheatsheet ).toBeVisible();
+		await expect( cheatsheet ).toContainText( 'toggle theme' );
+		await page.keyboard.press( 'Escape' );
+
+		await expect( cheatsheet ).toBeHidden();
+	} );
+
+	test( 'C key opens /cv/ and S key opens /play/', async ( { page } ) => {
+		await page.goto( '/' );
+		await page.keyboard.press( 'c' );
+		await expect( page ).toHaveURL( /\/cv\/$/ );
+
+		await page.goto( '/' );
+		await page.keyboard.press( 's' );
+		await expect( page ).toHaveURL( /\/play\/$/ );
+	} );
+
+	test( 'email button copies the address and shows a toast', async ( { page, context } ) => {
+		await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] );
+		await page.goto( '/' );
+
+		await page.locator( '.hero' ).getByRole( 'button', { name: 'email' } ).click();
+
+		await expect( page.getByRole( 'status' ) ).toHaveText( '// copied dhrupo@gmail.com ✓' );
+		expect( await page.evaluate( () => navigator.clipboard.readText() ) ).toBe( 'dhrupo@gmail.com' );
+	} );
+} );
+
+test.describe( 'motion', () => {
+	async function recordHeroNameLengths( page: Page ) {
+		await page.addInitScript( () => {
+			const lengths: number[] = [];
+			( window as any ).heroNameLengths = lengths;
+			new MutationObserver( () => {
+				const heroName = document.querySelector( '.hero-name' );
+				if ( heroName ) {
+					lengths.push( ( heroName.textContent || '' ).length );
+				}
+			} ).observe( document, { subtree: true, childList: true, characterData: true } );
+		} );
+	}
+
+	test( 'typewriter types the hero name one letter at a time', async ( { page } ) => {
+		await recordHeroNameLengths( page );
+		await page.goto( '/' );
+
+		const heroName = page.locator( '.hero-name' );
+		await expect( heroName ).toHaveText( HERO_NAME );
+		const lengths: number[] = await page.evaluate( () => ( window as any ).heroNameLengths );
+		expect( lengths.filter( ( length ) => length > 0 && length < HERO_NAME.length ).length ).toBeGreaterThan( 5 );
+	} );
+
+	test( 'typewriter is skipped under reduced motion', async ( { page } ) => {
+		await page.emulateMedia( { reducedMotion: 'reduce' } );
+		await recordHeroNameLengths( page );
+		await page.goto( '/' );
+		await page.waitForLoadState( 'load' );
+
+		await expect( page.locator( '.hero-name' ) ).toHaveText( HERO_NAME );
+		const lengths: number[] = await page.evaluate( () => ( window as any ).heroNameLengths );
+		expect( lengths.filter( ( length ) => length < HERO_NAME.length ) ).toEqual( [] );
+	} );
+
+	test( 'footer ticker replaces the loading text with uptime and local time', async ( { page } ) => {
+		await page.route( 'https://api.github.com/**', ( route ) => route.fulfill( { json: [] } ) );
+		await page.goto( '/' );
+
+		await expect( page.locator( '[data-ticker]' ) ).toHaveText( /^uptime — 7 years coding · \d{2}:\d{2} UTC[+-]\d+$/ );
+	} );
+
+	test( 'scroll progress bar grows as the page scrolls', async ( { page } ) => {
+		await page.goto( '/' );
+		const progress = page.locator( '.progress' );
+		await expect( progress ).toHaveCSS( 'transform', 'matrix(0, 0, 0, 1, 0, 0)' );
+
+		await page.evaluate( () => window.scrollTo( 0, document.documentElement.scrollHeight ) );
+
+		await expect( progress ).toHaveCSS( 'transform', 'matrix(1, 0, 0, 1, 0, 0)' );
+	} );
+} );

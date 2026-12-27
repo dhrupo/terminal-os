@@ -23,6 +23,38 @@ function terminal_os_enqueue_styles() {
 add_action( 'wp_enqueue_scripts', 'terminal_os_enqueue_styles' );
 
 /**
+ * Enqueue the theme toggle, site interactions, command palette and footer ticker.
+ */
+function terminal_os_enqueue_scripts() {
+	$version = wp_get_theme()->get( 'Version' );
+	foreach ( array( 'theme', 'app', 'palette', 'ticker' ) as $script_name ) {
+		wp_enqueue_script(
+			'terminal-os-' . $script_name,
+			get_theme_file_uri( 'assets/js/' . $script_name . '.js' ),
+			array(),
+			$version,
+			array(
+				'in_footer' => true,
+				'strategy'  => 'defer',
+			)
+		);
+	}
+}
+add_action( 'wp_enqueue_scripts', 'terminal_os_enqueue_scripts' );
+
+/**
+ * Set data-theme before the stylesheet paints, so a saved light theme never flashes dark.
+ */
+function terminal_os_print_theme_script() {
+	wp_print_inline_script_tag(
+		"(function(){var saved=null;try{saved=localStorage.getItem('theme');}catch(e){}" .
+		"var prefersDark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;" .
+		"document.documentElement.setAttribute('data-theme',saved||(prefersDark?'dark':'light'));})();"
+	);
+}
+add_action( 'wp_head', 'terminal_os_print_theme_script', 1 );
+
+/**
  * Drop core's canonical on the home page; terminal_os_print_home_meta() prints the live one.
  */
 function terminal_os_remove_core_canonical_on_home() {
