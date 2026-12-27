@@ -9,5 +9,8 @@
     "WP_DEBUG": true,
     "WP_DEBUG_DISPLAY": true
   },
-  "testsEnvironment": false
+  "testsEnvironment": false,
+  "lifecycleScripts": {
+    "afterStart": "wp-env run cli wp theme activate terminal-os && wp-env run cli wp rewrite structure '/%postname%/' --hard"
+  }
 }
