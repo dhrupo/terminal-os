@@ -25,8 +25,8 @@
   --fg: #1f2328;
   --fg-muted: #5d6772;
   --fg-strong: #14181f;
-  --prompt: #1a7f37;
-  --cmd: #0969da;
+  --prompt: #196e2f;
+  --cmd: #095bbe;
   --accent: #cf222e;
   --shadow: 0 4px 24px rgba(31,35,40,.08);
 }
@@ -218,7 +218,7 @@ h3.cmd::after {
 }
 @media (prefers-reduced-motion: reduce) { .hero-name::after { animation: none; opacity: .5; } }
 .hero-meta { margin: 0 0 6px; color: var(--fg-muted); font-size: 13px; }
-.hero-meta a { color: var(--cmd); }
+.hero-meta a { color: var(--cmd); text-decoration: underline; text-underline-offset: 3px; }
 .hero-ctas {
   display: flex; flex-wrap: wrap; gap: 10px;
   margin-top: 24px;
