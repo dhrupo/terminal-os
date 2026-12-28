@@ -135,7 +135,11 @@ function terminal_os_print_post_meta() {
 		return;
 	}
 
-	$post_id     = get_queried_object_id();
+	$post_id = get_queried_object_id();
+	if ( post_password_required( $post_id ) ) {
+		return;
+	}
+
 	$description = wp_strip_all_tags( get_the_excerpt( $post_id ) );
 	$og_tags     = array(
 		'og:title'       => get_the_title( $post_id ),
@@ -150,7 +154,9 @@ function terminal_os_print_post_meta() {
 add_action( 'wp_head', 'terminal_os_print_post_meta' );
 
 function terminal_os_print_share_tags( $description, $og_tags ) {
-	printf( '<meta name="description" content="%s">' . "\n", esc_attr( $description ) );
+	if ( '' !== $description ) {
+		printf( '<meta name="description" content="%s">' . "\n", esc_attr( $description ) );
+	}
 	foreach ( array_filter( $og_tags ) as $property => $content ) {
 		printf( '<meta property="%s" content="%s">' . "\n", esc_attr( $property ), esc_attr( $content ) );
 	}

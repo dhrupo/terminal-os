@@ -87,18 +87,24 @@ $content    = $code_block
 	. '<!-- wp:table --><figure class="wp-block-table"><table><thead><tr><th>link</th><th>link</th><th>link</th></tr></thead>'
 	. '<tbody><tr><td>' . $cell . '</td><td>' . $cell . '</td><td>' . $cell . '</td></tr></tbody></table></figure><!-- /wp:table -->'
 	. '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote inside the code post.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->';
+$protected  = '<!-- wp:paragraph --><p>Secret body.</p><!-- /wp:paragraph -->';
+// The protected post's excerpt must stay hidden; the code-only post's auto excerpt is empty.
 $fixtures   = array(
-	array( 'post', 'e2e-code-post', 'e2e code post', $content ),
-	array( 'page', 'e2e-code-page', 'e2e code page', $code_block ),
+	array( 'post', 'e2e-code-post', 'e2e code post', $content, '', '' ),
+	array( 'page', 'e2e-code-page', 'e2e code page', $code_block, '', '' ),
+	array( 'post', 'e2e-protected-post', 'e2e protected post', $protected, 'Secret excerpt.', 'e2e-password' ),
+	array( 'post', 'e2e-code-only-post', 'e2e code only post', $code_block, '', '' ),
 );
 foreach ( $fixtures as $fixture ) {
 	$post     = array(
-		'post_type'    => $fixture[0],
-		'post_name'    => $fixture[1],
-		'post_title'   => $fixture[2],
-		'post_content' => $fixture[3],
-		'post_status'  => 'publish',
-		'post_date'    => '2002-02-01 00:00:00',
+		'post_type'     => $fixture[0],
+		'post_name'     => $fixture[1],
+		'post_title'    => $fixture[2],
+		'post_content'  => $fixture[3],
+		'post_excerpt'  => $fixture[4],
+		'post_password' => $fixture[5],
+		'post_status'   => 'publish',
+		'post_date'     => '2002-02-01 00:00:00',
 	);
 	$existing = get_page_by_path( $fixture[1], OBJECT, $fixture[0] );
 	if ( $existing ) {

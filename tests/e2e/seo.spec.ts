@@ -99,6 +99,25 @@ test.describe( 'single post head', () => {
 		await expect( page.locator( 'main figure.wp-block-post-featured-image' ) ).toHaveCount( 0 );
 	} );
 
+	test( 'a password-protected post shows a visitor no description, no share tags and no "Protected:" meta text', async ( { page } ) => {
+		await page.goto( '/blog/e2e-protected-post/' );
+		await expect( page.getByLabel( /password/i ) ).toBeVisible();
+
+		await expect( page.locator( 'link[rel="canonical"]' ) ).toHaveCount( 1 );
+		await expect( page.locator( 'meta[name="description"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( 'meta[property^="og:"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( 'meta[name^="twitter:"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( 'meta[content*="Protected:"]' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'a post with no excerpt text gets no empty description but keeps its share title', async ( { page } ) => {
+		await page.goto( '/blog/e2e-code-only-post/' );
+
+		await expect( page.locator( 'meta[property="og:title"]' ) ).toHaveAttribute( 'content', 'e2e code only post' );
+		await expect( page.locator( 'meta[name="description"]' ) ).toHaveCount( 0 );
+		await expect( page.locator( 'meta[property="og:description"]' ) ).toHaveCount( 0 );
+	} );
+
 	test( 'a page gets no article share tags', async ( { page } ) => {
 		await page.goto( '/e2e-single-page/' );
 
