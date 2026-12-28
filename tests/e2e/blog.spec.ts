@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { CODE_SAMPLE, NOTE_FIXTURES } from './global-setup';
+import { CODE_SAMPLE, NOTE_FIXTURES, SINGLE_POST_TAG } from './global-setup';
 
 test.describe( 'code block in a post', () => {
 	test( 'renders in a terminal window frame and keeps its text and line breaks exactly', async ( { page } ) => {
@@ -79,6 +79,34 @@ test.describe( '/blog/ post list', () => {
 
 		const main = page.getByRole( 'main' );
 		await expect( main ).toContainText( 'no posts yet' );
+	} );
+} );
+
+test.describe( 'filtered post lists', () => {
+	test( 'a tag link on a post opens a list that names the tag and lists its post', async ( { page } ) => {
+		await page.goto( '/blog/e2e-single-post/' );
+
+		await page.getByRole( 'main' ).getByRole( 'link', { name: SINGLE_POST_TAG, exact: true } ).click();
+
+		await expect( page ).toHaveURL( new RegExp( `/tag/${ SINGLE_POST_TAG }/$` ) );
+		const main = page.getByRole( 'main' );
+		await expect( main.getByRole( 'heading', { level: 2, name: `Tag: ${ SINGLE_POST_TAG }` } ) ).toBeVisible();
+		await expect( main.getByRole( 'link', { name: 'e2e single post' } ) ).toBeVisible();
+	} );
+
+	test( 'a search names the searched words', async ( { page } ) => {
+		await page.goto( '/?s=e2e-no-post-matches-this' );
+
+		await expect( page.getByRole( 'main' ).getByRole( 'heading', { level: 2 } ) ).toContainText( 'e2e-no-post-matches-this' );
+	} );
+
+	test( 'the blog list shows no tag or search line', async ( { page } ) => {
+		await page.goto( '/blog/' );
+
+		const main = page.getByRole( 'main' );
+		await expect( main.getByRole( 'heading', { level: 2 } ).first() ).toHaveText( 'e2e note 5' );
+		await expect( main ).not.toContainText( 'Tag:' );
+		await expect( main ).not.toContainText( 'Search results' );
 	} );
 } );
 
