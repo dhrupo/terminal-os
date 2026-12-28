@@ -74,11 +74,12 @@ test.describe( '/blog/ post list', () => {
 		await expect( titles ).toContainText( [ 'e2e older post 1', 'e2e single post' ] );
 	} );
 
-	test( 'an empty list says there are no posts yet', async ( { page } ) => {
+	test( 'a search with no matches says nothing was found, not that the blog is empty', async ( { page } ) => {
 		await page.goto( '/?s=e2e-no-post-matches-this' );
 
 		const main = page.getByRole( 'main' );
-		await expect( main ).toContainText( 'no posts yet' );
+		await expect( main ).toContainText( 'nothing found.' );
+		await expect( main ).not.toContainText( 'no posts yet' );
 	} );
 } );
 

@@ -55,6 +55,11 @@ function terminal_os_seed_find_trashed_page( $slug ) {
  */
 function terminal_os_seed_create_page( $slug, $title, $content ) {
 	$existing = get_page_by_path( $slug );
+	// Core's page lookup also matches media files, which must never become the front or Posts page.
+	if ( $existing && 'page' !== $existing->post_type ) {
+		WP_CLI::warning( "Skipped page /{$slug}/: media file ID {$existing->ID} uses that slug. Change the file's slug and re-run." );
+		return 0;
+	}
 	if ( $existing ) {
 		WP_CLI::log( "Kept page /{$slug}/ (ID {$existing->ID})." );
 		return $existing->ID;
@@ -122,6 +127,8 @@ if ( 'page' !== get_option( 'show_on_front' ) ) {
 	$terminal_os_blog_id = terminal_os_seed_create_page( 'blog', 'Blog', '' );
 	if ( 'publish' === get_post_status( $terminal_os_blog_id ) ) {
 		update_option( 'page_for_posts', $terminal_os_blog_id );
+	} elseif ( $terminal_os_blog_id ) {
+		WP_CLI::warning( "Posts page not set: /blog/ (ID {$terminal_os_blog_id}) is not published. Publish it, or pick a page in Settings > Reading." );
 	}
 }
 WP_CLI::success( 'Seed done.' );

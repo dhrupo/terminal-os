@@ -16,9 +16,9 @@ export const SINGULAR_FIXTURES = [
 const OLDER_POST_TITLES = [ 1, 2, 3, 4, 5, 6 ].map( ( number ) => `e2e older post ${ number }` );
 
 // Core's sample post on a fresh site is newer than the notes, so it would top the newest-first lists.
-const deleteSamplePost = `
+export const deleteSamplePost = `
 $sample = get_page_by_path( 'hello-world', OBJECT, 'post' );
-if ( $sample ) {
+if ( $sample && 'Hello world!' === $sample->post_title && $sample->post_date_gmt === $sample->post_modified_gmt ) {
 	wp_delete_post( $sample->ID, true );
 }
 `;

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { runWp } from './wp-cli';
+import { runWp, runWpWithWarnings } from './wp-cli';
+import { deleteSamplePost } from './global-setup';
 
 // These tests change the shared site, so playwright.config.ts runs them alone, before every other spec.
 test.describe.configure( { mode: 'serial' } );
@@ -9,6 +10,13 @@ const SEED_FILE = 'wp-content/themes/terminal-os/bin/seed-content.php';
 function runSeed() {
 	return runWp( [ 'eval-file', SEED_FILE ] );
 }
+
+function runSeedWithWarnings() {
+	return runWpWithWarnings( [ 'eval-file', SEED_FILE ] );
+}
+
+// WP-CLI's 'any' skips drafts when it looks up a slug.
+const EVERY_LIVE_STATUS = 'publish,future,draft,pending,private';
 
 function listPageIds( status: string, slug: string ) {
 	const ids = runWp( [ 'post', 'list', '--post_type=page', `--post_status=${ status }`, `--name=${ slug }`, '--field=ID' ] );
@@ -30,7 +38,7 @@ test.describe( 'seed-content.php', () => {
 		const originalHomeId = String( findHomeId() );
 		const originalContent = runWp( [ 'post', 'get', originalHomeId, '--field=post_content' ] );
 		runWp( [ 'post', 'delete', originalHomeId, '--force' ] );
-		expect( listPageIds( 'any', 'home' ) ).toEqual( [] );
+		expect( listPageIds( EVERY_LIVE_STATUS, 'home' ) ).toEqual( [] );
 
 		try {
 			runSeed();
@@ -49,13 +57,13 @@ test.describe( 'seed-content.php', () => {
 
 	test( '(b) a second run keeps the same Home page and front page', () => {
 		runSeed();
-		const homeIdsAfterFirstRun = listPageIds( 'any', 'home' );
+		const homeIdsAfterFirstRun = listPageIds( EVERY_LIVE_STATUS, 'home' );
 
 		const output = runSeed();
 
 		expect( output ).not.toContain( 'Front page left as is' );
 
-		expect( listPageIds( 'any', 'home' ) ).toEqual( homeIdsAfterFirstRun );
+		expect( listPageIds( EVERY_LIVE_STATUS, 'home' ) ).toEqual( homeIdsAfterFirstRun );
 		expect( homeIdsAfterFirstRun ).toHaveLength( 1 );
 		expect( Number( readOption( 'page_on_front' ) ) ).toBe( homeIdsAfterFirstRun[ 0 ] );
 	} );
@@ -89,7 +97,7 @@ test.describe( 'seed-content.php', () => {
 			expect( readOption( 'show_on_front' ) ).toBe( 'posts' );
 		} finally {
 			runWp( [ 'eval', `wp_untrash_post( ${ homeId } ); wp_publish_post( ${ homeId } );` ] );
-			for ( const duplicateId of listPageIds( 'any', 'home' ).filter( ( id ) => id !== homeId ) ) {
+			for ( const duplicateId of listPageIds( EVERY_LIVE_STATUS, 'home' ).filter( ( id ) => id !== homeId ) ) {
 				runWp( [ 'post', 'delete', String( duplicateId ), '--force' ] );
 			}
 			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
@@ -179,11 +187,63 @@ test.describe( 'seed-content.php', () => {
 } );
 
 test.describe( 'seed-content.php Blog posts page', () => {
+	const SAVED_BLOG_SLUG_PREFIX = 'e2e-saved-blog-';
+	let savedBlogIds: number[] = [];
+	let savedPostsPageId = '0';
+
+	// Move the dev site's own blog pages aside, so the deletes below only ever hit pages these tests made.
+	test.beforeAll( () => {
+		savedPostsPageId = readOption( 'page_for_posts' );
+		savedBlogIds = listPageIds( EVERY_LIVE_STATUS, 'blog' );
+		for ( const blogId of savedBlogIds ) {
+			runWp( [ 'post', 'update', String( blogId ), `--post_name=${ SAVED_BLOG_SLUG_PREFIX }${ blogId }` ] );
+		}
+	} );
+
+	test.afterAll( () => {
+		deleteBlogPages();
+		for ( const blogId of savedBlogIds ) {
+			runWp( [ 'post', 'update', String( blogId ), '--post_name=blog' ] );
+		}
+		runWp( [ 'option', 'update', 'page_for_posts', savedPostsPageId ] );
+	} );
+
 	function deleteBlogPages() {
-		for ( const blogId of listPageIds( 'any', 'blog' ) ) {
+		for ( const blogId of listPageIds( EVERY_LIVE_STATUS, 'blog' ) ) {
 			runWp( [ 'post', 'delete', String( blogId ), '--force' ] );
 		}
 	}
+
+	test( 'the dev site blog page is moved aside, not deleted', () => {
+		for ( const blogId of savedBlogIds ) {
+			expect( listPageIds( EVERY_LIVE_STATUS, `${ SAVED_BLOG_SLUG_PREFIX }${ blogId }` ) ).toEqual( [ blogId ] );
+		}
+	} );
+
+	test( '(m) a run warns and picks no Posts page when the blog page is a draft', () => {
+		deleteBlogPages();
+		const draftBlogId = runWp( [ 'post', 'create', '--post_type=page', '--post_status=draft', '--post_name=blog', '--post_title=Blog', '--porcelain' ] );
+		runWp( [ 'option', 'update', 'page_for_posts', '0' ] );
+
+		const output = runSeedWithWarnings();
+
+		expect( readOption( 'page_for_posts' ) ).toBe( '0' );
+		expect( output ).toContain( `Posts page not set: /blog/ (ID ${ draftBlogId }) is not published` );
+	} );
+
+	test( '(n) a run skips a media file with slug blog instead of picking it', () => {
+		deleteBlogPages();
+		const mediaId = runWp( [ 'post', 'create', '--post_type=attachment', '--post_status=inherit', '--post_name=blog', '--post_title=blog', '--porcelain' ] );
+		runWp( [ 'option', 'update', 'page_for_posts', '0' ] );
+		try {
+			const output = runSeedWithWarnings();
+
+			expect( readOption( 'page_for_posts' ) ).toBe( '0' );
+			expect( output ).toContain( `Skipped page /blog/: media file ID ${ mediaId } uses that slug` );
+		} finally {
+			runWp( [ 'post', 'delete', mediaId, '--force' ] );
+		}
+	} );
 
 	test( '(i) with no Posts page picked, a run creates Blog and picks it', () => {
 		deleteBlogPages();
@@ -203,7 +263,7 @@ test.describe( 'seed-content.php Blog posts page', () => {
 
 		runSeed();
 
-		expect( listPageIds( 'any', 'blog' ) ).toEqual( [ ownBlogId ] );
+		expect( listPageIds( EVERY_LIVE_STATUS, 'blog' ) ).toEqual( [ ownBlogId ] );
 		expect( Number( readOption( 'page_for_posts' ) ) ).toBe( ownBlogId );
 	} );
 
@@ -226,6 +286,8 @@ test.describe( 'seed-content.php Blog posts page', () => {
 	} );
 
 	test( '(k) a run keeps a Posts page picked by hand', () => {
+		deleteBlogPages();
+		runWp( [ 'option', 'update', 'page_for_posts', '0' ] );
 		runSeed();
 		const [ blogId ] = listPageIds( 'publish', 'blog' );
 		expect( Number( readOption( 'page_for_posts' ) ), 'Blog is the Posts page before the test' ).toBe( blogId );
@@ -242,6 +304,44 @@ test.describe( 'seed-content.php Blog posts page', () => {
 			runWp( [ 'post', 'delete', otherId, '--force' ] );
 		}
 	} );
+} );
+
+test.describe( 'global setup sample post cleanup', () => {
+	function createHelloWorldPost( title: string, extraArgs: string[] = [] ) {
+		return runWp( [ 'post', 'create', '--post_status=publish', '--post_name=hello-world', `--post_title=${ title }`, ...extraArgs, '--porcelain' ] );
+	}
+
+	function postExists( postId: string ) {
+		return runWp( [ 'post', 'list', '--post_type=post', '--post_status=any', `--post__in=${ postId }`, '--field=ID' ] ) === postId;
+	}
+
+	test( 'deletes the untouched core sample post', () => {
+		const sampleId = createHelloWorldPost( 'Hello world!' );
+
+		runWp( [ 'eval', deleteSamplePost ] );
+
+		expect( postExists( sampleId ) ).toBe( false );
+	} );
+
+	for ( const { name, title, extraArgs } of [
+		{ name: 'a retitled post', title: 'My own hello world', extraArgs: [] },
+		{ name: 'an edited sample post', title: 'Hello world!', extraArgs: [ '--post_date=2020-01-01 00:00:00' ] },
+	] ) {
+		test( `keeps ${ name } with slug hello-world`, () => {
+			const postId = createHelloWorldPost( title, extraArgs );
+			try {
+				runWp( [ 'post', 'update', postId, '--post_content=edited by hand' ] );
+
+				runWp( [ 'eval', deleteSamplePost ] );
+
+				expect( postExists( postId ) ).toBe( true );
+			} finally {
+				if ( postExists( postId ) ) {
+					runWp( [ 'post', 'delete', postId, '--force' ] );
+				}
+			}
+		} );
+	}
 } );
 
 test.describe( 'latest posts front page', () => {
