@@ -154,6 +154,17 @@ test.describe( 'code post by keyboard', () => {
 	} );
 } );
 
+test.describe( 'code post for screen readers', () => {
+	test( 'the code box window dots stay on screen but are not read aloud', async ( { page } ) => {
+		await page.goto( '/blog/e2e-code-post/' );
+		const codeBox = page.locator( 'main pre.wp-block-code' );
+		await expect( codeBox ).toHaveCount( 1 );
+
+		expect( await codeBox.evaluate( ( element ) => getComputedStyle( element, '::before' ).content ) ).toContain( '● ● ●' );
+		expect( await codeBox.ariaSnapshot() ).not.toContain( '●' );
+	} );
+} );
+
 test.describe( 'code page by keyboard', () => {
 	test( 'a page keeps core\'s code box: no extra tab stop on the code', async ( { page } ) => {
 		await page.goto( '/e2e-code-page/' );

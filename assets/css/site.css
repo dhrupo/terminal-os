@@ -335,8 +335,9 @@ h3.cmd::after {
   background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
   font-family: inherit; tab-size: 4;
 }
+/* The empty alt text keeps screen readers from reading the dots; the plain line is for browsers without it. */
 .post-article .wp-block-code::before {
-  content: "● ● ●"; display: block; padding: 6px 12px;
+  content: "● ● ●"; content: "● ● ●" / ""; display: block; padding: 6px 12px;
   border-bottom: 1px solid var(--border); color: var(--fg-muted); font-size: 9px; letter-spacing: 2px;
 }
 .post-article .wp-block-code code { padding: 14px 16px; overflow-x: auto; white-space: pre; font-size: 13px; line-height: 1.6; }
