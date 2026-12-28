@@ -74,6 +74,21 @@ test.describe( 'command palette and cheatsheet', () => {
 		await expect( page ).toHaveURL( /\/cv\/$/ );
 	} );
 
+	test( 'running "blog" in the palette scrolls to the blog section', async ( { page } ) => {
+		await page.goto( '/' );
+		const blogSection = page.locator( 'section#blog' );
+		await expect( blogSection ).not.toBeInViewport();
+
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		await palette.getByRole( 'combobox', { name: 'Command' } ).fill( 'blog' );
+		await expect( palette.getByRole( 'option' ).first() ).toHaveText( 'navblog' );
+		await page.keyboard.press( 'Enter' );
+
+		await expect( palette ).toBeHidden();
+		await expect( blogSection ).toBeInViewport();
+	} );
+
 	test( 'header button opens the palette and Esc closes it', async ( { page } ) => {
 		await page.goto( '/' );
 		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );

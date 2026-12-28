@@ -5,21 +5,38 @@ export const NOTE_FIXTURES = {
 	draft: 'e2e draft note',
 };
 
+export const SINGLE_POST_TAG = 'e2e-tag';
+
 export const SINGULAR_FIXTURES = [
 	{ type: 'post', slug: 'e2e-single-post', title: 'e2e single post', body: 'Full body of the e2e single post, past any excerpt.' },
 	{ type: 'page', slug: 'e2e-single-page', title: 'e2e single page', body: 'Full body of the e2e single page, past any excerpt.' },
 ];
 
+// Dated 2002 so they fill /blog/ past one page but never reach the 4 newest posts on Home.
+const OLDER_POST_TITLES = [ 1, 2, 3, 4, 5, 6 ].map( ( number ) => `e2e older post ${ number }` );
+
+// Core's sample post on a fresh site is newer than the notes, so it would top the newest-first lists.
+const deleteSamplePost = `
+$sample = get_page_by_path( 'hello-world', OBJECT, 'post' );
+if ( $sample ) {
+	wp_delete_post( $sample->ID, true );
+}
+`;
+
 // Create-if-missing by slug, so parallel or repeated runs never duplicate posts.
-// Dates are minutes before now, so the fixtures are the newest posts on a fresh site.
+// Note dates are minutes before now, so the notes are the newest posts on a fresh site.
 const createNoteFixtures = `
 $fixtures = json_decode( '${ JSON.stringify( NOTE_FIXTURES ) }', true );
+$older    = json_decode( '${ JSON.stringify( OLDER_POST_TITLES ) }', true );
 $now      = current_time( 'timestamp' );
 $posts    = array();
 foreach ( $fixtures['published'] as $index => $title ) {
-	$posts[] = array( $title, 'publish', $now - ( count( $fixtures['published'] ) - $index ) * 60 );
+	$posts[] = array( $title, 'publish', gmdate( 'Y-m-d H:i:s', $now - ( count( $fixtures['published'] ) - $index ) * 60 ) );
 }
-$posts[] = array( $fixtures['draft'], 'draft', $now );
+$posts[] = array( $fixtures['draft'], 'draft', gmdate( 'Y-m-d H:i:s', $now ) );
+foreach ( $older as $index => $title ) {
+	$posts[] = array( $title, 'publish', sprintf( '2002-01-%02d 00:00:00', $index + 1 ) );
+}
 foreach ( $posts as $post ) {
 	$slug = sanitize_title( $post[0] );
 	if ( get_page_by_path( $slug, OBJECT, 'post' ) ) {
@@ -29,7 +46,7 @@ foreach ( $posts as $post ) {
 		'post_title'   => $post[0],
 		'post_name'    => $slug,
 		'post_status'  => $post[1],
-		'post_date'    => gmdate( 'Y-m-d H:i:s', $post[2] ),
+		'post_date'    => $post[2],
 		'post_excerpt' => 'Excerpt of ' . $post[0] . '.',
 	) );
 }
@@ -55,6 +72,57 @@ foreach ( $fixtures as $fixture ) {
 }
 `;
 
+export const CODE_SAMPLE = 'function greet() {\n\treturn "<b>hi</b>";\n}\n\n  // two-space indent kept\nconst longLine = "' + 'x'.repeat( 200 ) + '";';
+
+// A long code line, a wide table and a quote, so phone tests can catch sideways scroll.
+const WIDE_TABLE_CELL = 'https://example.com/a-very-long-unbreakable-path-segment-for-phone-layout-checks';
+
+// Updates the content on every setup, so a post made by an older setup gets the table and quote too.
+// The page holds the code block alone, to check pages keep core's code box.
+const createCodePosts = `
+$code       = json_decode( '${ JSON.stringify( CODE_SAMPLE ) }' );
+$cell       = '${ WIDE_TABLE_CELL }';
+$code_block = '<!-- wp:code --><pre class="wp-block-code"><code>' . esc_html( $code ) . '</code></pre><!-- /wp:code -->';
+$content    = $code_block
+	. '<!-- wp:table --><figure class="wp-block-table"><table><thead><tr><th>link</th><th>link</th><th>link</th></tr></thead>'
+	. '<tbody><tr><td>' . $cell . '</td><td>' . $cell . '</td><td>' . $cell . '</td></tr></tbody></table></figure><!-- /wp:table -->'
+	. '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote inside the code post.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->';
+$fixtures   = array(
+	array( 'post', 'e2e-code-post', 'e2e code post', $content ),
+	array( 'page', 'e2e-code-page', 'e2e code page', $code_block ),
+);
+foreach ( $fixtures as $fixture ) {
+	$post     = array(
+		'post_type'    => $fixture[0],
+		'post_name'    => $fixture[1],
+		'post_title'   => $fixture[2],
+		'post_content' => $fixture[3],
+		'post_status'  => 'publish',
+		'post_date'    => '2002-02-01 00:00:00',
+	);
+	$existing = get_page_by_path( $fixture[1], OBJECT, $fixture[0] );
+	if ( $existing ) {
+		$post['ID'] = $existing->ID;
+	}
+	wp_insert_post( $post );
+}
+`;
+
+// Runs on every setup, so a post made before tags and covers existed gets them too.
+const addTagAndCoverToSinglePost = `
+$post = get_page_by_path( 'e2e-single-post', OBJECT, 'post' );
+wp_set_post_tags( $post->ID, '${ SINGLE_POST_TAG }', true );
+if ( ! has_post_thumbnail( $post->ID ) ) {
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/media.php';
+	require_once ABSPATH . 'wp-admin/includes/image.php';
+	$tmp_file = wp_tempnam( 'e2e-cover.png' );
+	copy( get_theme_file_path( 'assets/img/og-cover.png' ), $tmp_file );
+	$cover_id = media_handle_sideload( array( 'name' => 'e2e-cover.png', 'tmp_name' => $tmp_file ), $post->ID );
+	set_post_thumbnail( $post->ID, $cover_id );
+}
+`;
+
 export default function globalSetup() {
-	runWp( [ 'eval', createNoteFixtures + createSingularFixtures ] );
+	runWp( [ 'eval', deleteSamplePost + createNoteFixtures + createSingularFixtures + createCodePosts + addTagAndCoverToSinglePost ] );
 }

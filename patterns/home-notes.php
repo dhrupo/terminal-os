@@ -5,9 +5,9 @@
  * Categories: query
  */
 ?>
-<!-- wp:group {"tagName":"section","anchor":"notes","className":"section","layout":{"type":"default"}} -->
-<section id="notes" class="wp-block-group section"><!-- wp:heading {"className":"cmd"} -->
-<h2 class="wp-block-heading cmd"><span class="prompt">~</span> <span class="verb">ls</span> ./notes/</h2>
+<!-- wp:group {"tagName":"section","anchor":"blog","className":"section","layout":{"type":"default"}} -->
+<section id="blog" class="wp-block-group section"><!-- wp:heading {"className":"cmd"} -->
+<h2 class="wp-block-heading cmd"><span class="prompt">~</span> <span class="verb">ls</span> ./blog/</h2>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"className":"muted"} -->

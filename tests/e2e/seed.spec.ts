@@ -178,6 +178,72 @@ test.describe( 'seed-content.php', () => {
 	} );
 } );
 
+test.describe( 'seed-content.php Blog posts page', () => {
+	function deleteBlogPages() {
+		for ( const blogId of listPageIds( 'any', 'blog' ) ) {
+			runWp( [ 'post', 'delete', String( blogId ), '--force' ] );
+		}
+	}
+
+	test( '(i) with no Posts page picked, a run creates Blog and picks it', () => {
+		deleteBlogPages();
+		runWp( [ 'option', 'update', 'page_for_posts', '0' ] );
+
+		runSeed();
+
+		const blogIds = listPageIds( 'publish', 'blog' );
+		expect( blogIds ).toHaveLength( 1 );
+		expect( Number( readOption( 'page_for_posts' ) ) ).toBe( blogIds[ 0 ] );
+	} );
+
+	test( '(j) with no Posts page picked, a run reuses a published blog page', () => {
+		deleteBlogPages();
+		const ownBlogId = Number( runWp( [ 'post', 'create', '--post_type=page', '--post_status=publish', '--post_name=blog', '--post_title=Blog', '--porcelain' ] ) );
+		runWp( [ 'option', 'update', 'page_for_posts', '0' ] );
+
+		runSeed();
+
+		expect( listPageIds( 'any', 'blog' ) ).toEqual( [ ownBlogId ] );
+		expect( Number( readOption( 'page_for_posts' ) ) ).toBe( ownBlogId );
+	} );
+
+	test( '(l) with latest posts on the front page, a run picks no Posts page', () => {
+		const homeId = findHomeId();
+		deleteBlogPages();
+		runWp( [ 'option', 'update', 'page_for_posts', '0' ] );
+		try {
+			runWp( [ 'option', 'update', 'show_on_front', 'posts' ] );
+
+			const output = runSeed();
+
+			expect( readOption( 'page_for_posts' ) ).toBe( '0' );
+			expect( output ).toContain( 'Posts page skipped' );
+		} finally {
+			runWp( [ 'option', 'update', 'show_on_front', 'page' ] );
+			runWp( [ 'option', 'update', 'page_on_front', String( homeId ) ] );
+			runSeed();
+		}
+	} );
+
+	test( '(k) a run keeps a Posts page picked by hand', () => {
+		runSeed();
+		const [ blogId ] = listPageIds( 'publish', 'blog' );
+		expect( Number( readOption( 'page_for_posts' ) ), 'Blog is the Posts page before the test' ).toBe( blogId );
+		const otherId = runWp( [ 'post', 'create', '--post_type=page', '--post_status=publish', '--post_title=Writing', '--porcelain' ] );
+		try {
+			runWp( [ 'option', 'update', 'page_for_posts', otherId ] );
+
+			const output = runSeed();
+
+			expect( readOption( 'page_for_posts' ) ).toBe( otherId );
+			expect( output ).toContain( 'Posts page left as is' );
+		} finally {
+			runWp( [ 'option', 'update', 'page_for_posts', String( blogId ) ] );
+			runWp( [ 'post', 'delete', otherId, '--force' ] );
+		}
+	} );
+} );
+
 test.describe( 'latest posts front page', () => {
 	test( 'lists the posts instead of one post body', async ( { page } ) => {
 		const postId = runWp( [ 'post', 'create', '--post_status=publish', '--post_title=Front list probe', '--porcelain' ] );

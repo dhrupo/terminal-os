@@ -119,17 +119,61 @@ function terminal_os_print_home_meta() {
 	);
 
 	printf( '<link rel="canonical" href="%s">' . "\n", esc_url( TERMINAL_OS_LIVE_URL ) );
-	printf( '<meta name="description" content="%s">' . "\n", esc_attr( $description ) );
-	foreach ( $og_tags as $property => $content ) {
-		printf( '<meta property="%s" content="%s">' . "\n", esc_attr( $property ), esc_attr( $content ) );
-	}
-	echo '<meta name="twitter:card" content="summary_large_image">' . "\n";
+	terminal_os_print_share_tags( $description, $og_tags );
 	printf(
 		'<script type="application/ld+json">%s</script>' . "\n",
 		wp_json_encode( terminal_os_get_person_schema(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE )
 	);
 }
 add_action( 'wp_head', 'terminal_os_print_home_meta' );
+
+/**
+ * No canonical here: core already prints one for single posts.
+ */
+function terminal_os_print_post_meta() {
+	if ( ! is_singular( 'post' ) ) {
+		return;
+	}
+
+	$post_id     = get_queried_object_id();
+	$description = wp_strip_all_tags( get_the_excerpt( $post_id ) );
+	$og_tags     = array(
+		'og:title'       => get_the_title( $post_id ),
+		'og:description' => $description,
+		'og:url'         => get_permalink( $post_id ),
+		'og:type'        => 'article',
+		'og:image'       => get_the_post_thumbnail_url( $post_id, 'full' ),
+	);
+
+	terminal_os_print_share_tags( $description, $og_tags );
+}
+add_action( 'wp_head', 'terminal_os_print_post_meta' );
+
+function terminal_os_print_share_tags( $description, $og_tags ) {
+	printf( '<meta name="description" content="%s">' . "\n", esc_attr( $description ) );
+	foreach ( array_filter( $og_tags ) as $property => $content ) {
+		printf( '<meta property="%s" content="%s">' . "\n", esc_attr( $property ), esc_attr( $content ) );
+	}
+	echo '<meta name="twitter:card" content="summary_large_image">' . "\n";
+}
+
+/**
+ * These boxes scroll sideways on posts; Tab must reach them so keyboard users can scroll a long code line or a wide table.
+ * Only posts carry the theme's scroll-box and focus-ring styles, so pages stay as core renders them.
+ */
+function terminal_os_make_scroll_boxes_focusable( $block_content, $block ) {
+	if ( ! is_singular( 'post' ) ) {
+		return $block_content;
+	}
+
+	$processor = new WP_HTML_Tag_Processor( $block_content );
+	if ( $processor->next_tag( 'core/code' === $block['blockName'] ? 'CODE' : 'FIGURE' ) ) {
+		$processor->set_attribute( 'tabindex', '0' );
+	}
+	return $processor->get_updated_html();
+}
+add_filter( 'render_block_core/code', 'terminal_os_make_scroll_boxes_focusable', 10, 2 );
+add_filter( 'render_block_core/table', 'terminal_os_make_scroll_boxes_focusable', 10, 2 );
 
 /**
  * Use the theme favicon until a Site Icon is set.
