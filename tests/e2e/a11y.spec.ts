@@ -39,6 +39,30 @@ async function focusJustBefore( page: Page, target: Locator, boxSelector: string
 	await page.locator( '#tab-start' ).focus();
 }
 
+// The code box's pre hides overflow, so any ring side drawn past its inner edge is cut off.
+function findRingSidesClippedByPre( element: HTMLElement ) {
+	const style = getComputedStyle( element );
+	const reach = parseFloat( style.outlineOffset ) + parseFloat( style.outlineWidth );
+	const ring = element.getBoundingClientRect();
+	const pre = element.closest( 'pre' )!;
+	const preStyle = getComputedStyle( pre );
+	const box = pre.getBoundingClientRect();
+	const clipped: string[] = [];
+	if ( ring.top - reach < box.top + parseFloat( preStyle.borderTopWidth ) ) {
+		clipped.push( 'top' );
+	}
+	if ( ring.left - reach < box.left + parseFloat( preStyle.borderLeftWidth ) ) {
+		clipped.push( 'left' );
+	}
+	if ( ring.right + reach > box.right - parseFloat( preStyle.borderRightWidth ) ) {
+		clipped.push( 'right' );
+	}
+	if ( ring.bottom + reach > box.bottom - parseFloat( preStyle.borderBottomWidth ) ) {
+		clipped.push( 'bottom' );
+	}
+	return clipped;
+}
+
 for ( const colorScheme of [ 'light', 'dark' ] as const ) {
 	test.describe( `accessibility, ${ colorScheme } theme`, () => {
 		test.use( { colorScheme, reducedMotion: 'reduce' } );
@@ -112,9 +136,21 @@ test.describe( 'code post by keyboard', () => {
 
 		await expect( code ).toBeFocused();
 		await expect( code ).toHaveCSS( 'outline-style', 'solid' );
-		await expect( code ).toHaveCSS( 'outline-offset', '2px' );
+		expect( await code.evaluate( findRingSidesClippedByPre ) ).toEqual( [] );
 		await page.keyboard.press( 'ArrowRight' );
 		await expect.poll( () => code.evaluate( ( element ) => element.scrollLeft ) ).toBeGreaterThan( 0 );
+	} );
+
+	test( 'Tab reaches the wide table box and shows the site focus ring around it', async ( { page } ) => {
+		await page.goto( '/blog/e2e-code-post/' );
+		const table = page.locator( 'main figure.wp-block-table' );
+		await focusJustBefore( page, table, 'figure' );
+
+		await page.keyboard.press( 'Tab' );
+
+		await expect( table ).toBeFocused();
+		await expect( table ).toHaveCSS( 'outline-style', 'solid' );
+		await expect( table ).toHaveCSS( 'outline-offset', '2px' );
 	} );
 } );
 

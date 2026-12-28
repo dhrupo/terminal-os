@@ -340,6 +340,8 @@ h3.cmd::after {
   border-bottom: 1px solid var(--border); color: var(--fg-muted); font-size: 9px; letter-spacing: 2px;
 }
 .post-article .wp-block-code code { padding: 14px 16px; overflow-x: auto; white-space: pre; font-size: 13px; line-height: 1.6; }
+/* The pre hides overflow, so the ring goes inside the code box or it gets cut off. */
+.post-article .wp-block-code code:focus-visible { outline-offset: -2px; }
 .post-article .wp-block-table { margin: 20px 0; }
 .post-article .wp-block-table table { font-size: 13px; }
 .post-article .wp-block-table th, .post-article .wp-block-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; }
