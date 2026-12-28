@@ -17,7 +17,14 @@ export default defineConfig({
 		{ name: 'auth', testMatch: /auth\.setup\.ts/ },
 		{
 			name: 'chromium',
-			testIgnore: /seed\.spec\.ts/,
+			testIgnore: [ /seed\.spec\.ts/, /import\.spec\.ts/ ],
+			dependencies: [ 'seed', 'auth' ],
+			use: { ...devices[ 'Desktop Chrome' ] },
+		},
+		{
+			name: 'import',
+			testMatch: /import\.spec\.ts/,
+			workers: 1,
 			dependencies: [ 'seed', 'auth' ],
 			use: { ...devices[ 'Desktop Chrome' ] },
 		},
