@@ -55,6 +55,11 @@ function terminal_os_seed_find_trashed_page( $slug ) {
  */
 function terminal_os_seed_create_page( $slug, $title, $content ) {
 	$existing = get_page_by_path( $slug );
+	// Core's page lookup also matches media files, which must never become the front or Posts page.
+	if ( $existing && 'page' !== $existing->post_type ) {
+		WP_CLI::warning( "Skipped page /{$slug}/: media file ID {$existing->ID} uses that slug. Change the file's slug and re-run." );
+		return 0;
+	}
 	if ( $existing ) {
 		WP_CLI::log( "Kept page /{$slug}/ (ID {$existing->ID})." );
 		return $existing->ID;
@@ -83,6 +88,10 @@ function terminal_os_seed_create_page( $slug, $title, $content ) {
 	return $page_id;
 }
 
+function terminal_os_seed_option_has_live_page( $option ) {
+	return in_array( get_post_status( (int) get_option( $option ) ), array( 'publish', 'private' ), true );
+}
+
 // The seed runs on every wp-env start: only a Home page this run created becomes the front page, and never over a page already picked.
 $terminal_os_home_existed = (bool) get_page_by_path( 'home' );
 $terminal_os_home_id      = terminal_os_seed_create_page(
@@ -100,8 +109,7 @@ $terminal_os_home_id      = terminal_os_seed_create_page(
 	)
 );
 
-$terminal_os_front_page_picked = 'page' === get_option( 'show_on_front' )
-	&& in_array( get_post_status( (int) get_option( 'page_on_front' ) ), array( 'publish', 'private' ), true );
+$terminal_os_front_page_picked = 'page' === get_option( 'show_on_front' ) && terminal_os_seed_option_has_live_page( 'page_on_front' );
 $terminal_os_home_is_front     = $terminal_os_front_page_picked && (int) get_option( 'page_on_front' ) === $terminal_os_home_id;
 
 if ( $terminal_os_home_id && ! $terminal_os_home_existed && ! $terminal_os_front_page_picked ) {
@@ -109,5 +117,18 @@ if ( $terminal_os_home_id && ! $terminal_os_home_existed && ! $terminal_os_front
 	update_option( 'page_on_front', $terminal_os_home_id );
 } elseif ( $terminal_os_home_id && ! $terminal_os_home_is_front ) {
 	WP_CLI::log( 'Front page left as is; pick Home in Settings > Reading to show it.' );
+}
+
+if ( 'page' !== get_option( 'show_on_front' ) ) {
+	WP_CLI::log( 'Posts page skipped: WordPress uses it only with a static front page.' );
+} elseif ( terminal_os_seed_option_has_live_page( 'page_for_posts' ) ) {
+	WP_CLI::log( 'Posts page left as is.' );
+} else {
+	$terminal_os_blog_id = terminal_os_seed_create_page( 'blog', 'Blog', '' );
+	if ( 'publish' === get_post_status( $terminal_os_blog_id ) ) {
+		update_option( 'page_for_posts', $terminal_os_blog_id );
+	} elseif ( $terminal_os_blog_id ) {
+		WP_CLI::warning( "Posts page not set: /blog/ (ID {$terminal_os_blog_id}) is not published. Publish it, or pick a page in Settings > Reading." );
+	}
 }
 WP_CLI::success( 'Seed done.' );

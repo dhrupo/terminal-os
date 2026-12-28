@@ -12,6 +12,6 @@
   },
   "testsEnvironment": false,
   "lifecycleScripts": {
-    "afterStart": "wp-env run cli wp theme activate terminal-os && wp-env run cli wp rewrite structure '/%postname%/' --hard && wp-env run cli wp eval-file wp-content/themes/terminal-os/bin/seed-content.php"
+    "afterStart": "wp-env run cli wp theme activate terminal-os && wp-env run cli wp rewrite structure '/blog/%postname%/' --hard && wp-env run cli wp eval-file wp-content/themes/terminal-os/bin/seed-content.php"
   }
 }

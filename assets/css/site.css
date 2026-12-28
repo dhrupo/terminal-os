@@ -41,13 +41,14 @@ body {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 14px;
   line-height: 1.6;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   transition: background-color .2s ease, color .2s ease;
 }
 
 a { color: var(--cmd); text-decoration: none; }
 a:hover { text-decoration: underline; }
-a:focus-visible, button:focus-visible, [data-copy]:focus-visible {
+a:focus-visible, button:focus-visible, [data-copy]:focus-visible, .post-article [tabindex="0"]:focus-visible {
   outline: 2px solid var(--cmd);
   outline-offset: 2px;
   border-radius: 3px;
@@ -312,10 +313,44 @@ h3.cmd::after {
   transition: border-color .2s ease;
 }
 .note:hover { border-color: var(--prompt); }
+.blog-list .wp-block-query-title { margin: 0 0 16px; color: var(--fg-muted); font-size: 13px; font-weight: 400; }
 .note-meta { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 11px; }
 .note-date { color: var(--fg-muted); }
-.note h4 { margin: 0 0 6px; color: var(--fg-strong); font-size: 15px; line-height: 1.3; }
+.note h4, .note h2 { margin: 0 0 6px; color: var(--fg-strong); font-size: 15px; line-height: 1.3; }
 .note p { margin: 0; color: var(--fg-muted); font-size: 13px; }
+.blog-pagination { margin-top: 20px; font-size: 13px; }
+
+/* ── Single post ────────────────────────────────────────────── */
+.post-article { padding: 48px 0; }
+.post-header { margin-bottom: 20px; }
+.post-header .note-date { font-size: 12px; }
+.post-header h1 { margin: 6px 0 0; color: var(--fg-strong); font-size: 26px; line-height: 1.25; }
+.post-cover { margin: 0 0 24px; }
+.post-cover img { display: block; border: 1px solid var(--border); border-radius: 6px; }
+.post-article .wp-block-post-content { font-size: 15px; line-height: 1.7; }
+.post-article .wp-block-post-content img { max-width: 100%; height: auto; }
+.post-article .wp-block-post-content :is(p, li, td) a { text-decoration: underline; text-underline-offset: 3px; }
+.post-tags { margin-top: 32px; padding-top: 16px; border-top: 1px dashed var(--border); color: var(--fg-muted); font-size: 12px; }
+.post-tags a { margin-right: 8px; }
+
+.post-article .wp-block-code {
+  margin: 20px 0; padding: 0; overflow: hidden;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
+  font-family: inherit; tab-size: 4;
+}
+/* The empty alt text keeps screen readers from reading the dots; the plain line is for browsers without it. */
+.post-article .wp-block-code::before {
+  content: "● ● ●"; content: "● ● ●" / ""; display: block; padding: 6px 12px;
+  border-bottom: 1px solid var(--border); color: var(--fg-muted); font-size: 9px; letter-spacing: 2px;
+}
+.post-article .wp-block-code code { padding: 14px 16px; overflow-x: auto; white-space: pre; font-size: 13px; line-height: 1.6; }
+/* The pre hides overflow, so the ring goes inside the code box or it gets cut off. */
+.post-article .wp-block-code code:focus-visible { outline-offset: -2px; }
+.post-article .wp-block-table { margin: 20px 0; }
+.post-article .wp-block-table table { font-size: 13px; }
+.post-article .wp-block-table th, .post-article .wp-block-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; }
+.post-article .wp-block-table th { background: var(--bg-elev); color: var(--fg-strong); }
+.post-article .wp-block-quote { margin: 20px 0; padding: 2px 16px; border-left: 3px solid var(--prompt); color: var(--fg-muted); }
 
 /* ── Contact list ───────────────────────────────────────────── */
 .contact-list { list-style: none; padding: 0; margin: 16px 0 0; }
@@ -423,9 +458,9 @@ h3.cmd::after {
 
 /* ── Block theme: whole-card links ───────────────────────────── */
 .work-card, .project-card, .note { position: relative; }
-.work-card h3 a, .project-card h4 a, .note h4 a { color: inherit; }
-.work-card h3 a::after, .project-card h4 a::after, .note h4 a::after { content: ""; position: absolute; inset: 0; }
-.work-card h3 a:hover, .project-card h4 a:hover, .note h4 a:hover { text-decoration: none; }
+.work-card h3 a, .project-card h4 a, .note h4 a, .note h2 a { color: inherit; }
+.work-card h3 a::after, .project-card h4 a::after, .note h4 a::after, .note h2 a::after { content: ""; position: absolute; inset: 0; }
+.work-card h3 a:hover, .project-card h4 a:hover, .note h4 a:hover, .note h2 a:hover { text-decoration: none; }
 .work-card:focus-within, .project-card:focus-within, .note:focus-within { border-color: var(--prompt); }
-.note:hover h4 a { color: var(--prompt); }
+.note:hover h4 a, .note:hover h2 a { color: var(--prompt); }
 .notes-all { margin: 14px 0 0; font-size: 13px; }

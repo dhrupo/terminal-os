@@ -13,7 +13,7 @@ test.describe( 'home page shell', () => {
 			[ 'about', '/#about' ],
 			[ 'work', '/#work' ],
 			[ 'projects', '/#projects' ],
-			[ 'notes', '/#notes' ],
+			[ 'blog', '/#blog' ],
 			[ 'contact', '/#contact' ],
 			[ 'cv', '/cv/' ],
 			// The CSS ::before "▶" is part of the accessible name.
