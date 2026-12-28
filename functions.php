@@ -140,7 +140,7 @@ function terminal_os_print_post_meta() {
 		return;
 	}
 
-	$description = wp_strip_all_tags( get_the_excerpt( $post_id ) );
+	$description = terminal_os_get_post_description( $post_id );
 	$og_tags     = array(
 		'og:title'       => get_the_title( $post_id ),
 		'og:description' => $description,
@@ -152,6 +152,16 @@ function terminal_os_print_post_meta() {
 	terminal_os_print_share_tags( $description, $og_tags );
 }
 add_action( 'wp_head', 'terminal_os_print_post_meta' );
+
+function terminal_os_get_post_description( $post_id ) {
+	$post = get_post( $post_id );
+	if ( has_excerpt( $post ) ) {
+		return wp_strip_all_tags( $post->post_excerpt );
+	}
+	// Core's auto excerpt would run the_content inside <head> and end in a " [&hellip;]" read-more marker.
+	// wpautop() alone keeps the_content's line breaks between blocks, so their words stay apart.
+	return wp_trim_words( wpautop( excerpt_remove_footnotes( excerpt_remove_blocks( strip_shortcodes( $post->post_content ) ) ) ) );
+}
 
 function terminal_os_print_share_tags( $description, $og_tags ) {
 	if ( '' !== $description ) {

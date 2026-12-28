@@ -27,6 +27,26 @@ test.describe( 'code block in a post', () => {
 		expect( await table.evaluate( scrollsInside ) ).toBe( true );
 		expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBe( 375 );
 	} );
+
+	test( 'on a 375px phone a long link in a paragraph wraps inside the post', async ( { page } ) => {
+		await page.setViewportSize( { width: 375, height: 812 } );
+		await page.goto( '/blog/e2e-code-post/' );
+
+		const paragraph = page.locator( 'main .wp-block-post-content > p', { hasText: 'Read more at https://' } );
+		await expect( paragraph ).toBeVisible();
+		expect( await paragraph.evaluate( ( element ) => element.scrollWidth <= element.clientWidth ) ).toBe( true );
+		expect( await page.evaluate( () => document.documentElement.scrollWidth ) ).toBe( 375 );
+	} );
+
+	test( 'a link in post text is underlined, but a button link is not', async ( { page } ) => {
+		await page.goto( '/blog/e2e-code-post/' );
+
+		const main = page.locator( 'main' );
+		const textLink = main.locator( 'p' ).getByRole( 'link', { name: /^https:\/\/example\.com\/\?token=/ } );
+		const buttonLink = main.getByRole( 'link', { name: 'Get the code' } );
+		await expect( textLink ).toHaveCSS( 'text-decoration-line', 'underline' );
+		await expect( buttonLink ).toHaveCSS( 'text-decoration-line', 'none' );
+	} );
 } );
 
 test.describe( '/blog/ post list', () => {

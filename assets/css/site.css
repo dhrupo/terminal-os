@@ -41,6 +41,7 @@ body {
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 14px;
   line-height: 1.6;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   transition: background-color .2s ease, color .2s ease;
 }
@@ -328,6 +329,7 @@ h3.cmd::after {
 .post-cover img { display: block; border: 1px solid var(--border); border-radius: 6px; }
 .post-article .wp-block-post-content { font-size: 15px; line-height: 1.7; }
 .post-article .wp-block-post-content img { max-width: 100%; height: auto; }
+.post-article .wp-block-post-content :is(p, li, td) a { text-decoration: underline; text-underline-offset: 3px; }
 .post-tags { margin-top: 32px; padding-top: 16px; border-top: 1px dashed var(--border); color: var(--fg-muted); font-size: 12px; }
 .post-tags a { margin-right: 8px; }
 

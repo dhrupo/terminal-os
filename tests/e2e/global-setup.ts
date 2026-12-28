@@ -77,6 +77,11 @@ export const CODE_SAMPLE = 'function greet() {\n\treturn "<b>hi</b>";\n}\n\n  //
 // A long code line, a wide table and a quote, so phone tests can catch sideways scroll.
 const WIDE_TABLE_CELL = 'https://example.com/a-very-long-unbreakable-path-segment-for-phone-layout-checks';
 
+// Over core's 55-word auto excerpt, so the share description gets trimmed.
+// The link has no hyphen, so browsers find no break point in it on a phone.
+const UNBREAKABLE_LINK = 'https://example.com/?token=' + 'abcdefghij'.repeat( 8 );
+const LONG_LINK_PARAGRAPH = `Read more at <a href="${ UNBREAKABLE_LINK }">${ UNBREAKABLE_LINK }</a> ` + Array.from( { length: 60 }, ( _, index ) => `word${ index + 1 }` ).join( ' ' );
+
 // Updates the content on every setup, so a post made by an older setup gets the table and quote too.
 // The page holds the code block alone, to check pages keep core's code box.
 const createCodePosts = `
@@ -86,7 +91,9 @@ $code_block = '<!-- wp:code --><pre class="wp-block-code"><code>' . esc_html( $c
 $content    = $code_block
 	. '<!-- wp:table --><figure class="wp-block-table"><table><thead><tr><th>link</th><th>link</th><th>link</th></tr></thead>'
 	. '<tbody><tr><td>' . $cell . '</td><td>' . $cell . '</td><td>' . $cell . '</td></tr></tbody></table></figure><!-- /wp:table -->'
-	. '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote inside the code post.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->';
+	. '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote inside the code post.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->'
+	. '<!-- wp:paragraph --><p>${ LONG_LINK_PARAGRAPH }</p><!-- /wp:paragraph -->'
+	. '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Get the code</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
 $protected  = '<!-- wp:paragraph --><p>Secret body.</p><!-- /wp:paragraph -->';
 // The protected post's excerpt must stay hidden; the code-only post's auto excerpt is empty.
 $fixtures   = array(

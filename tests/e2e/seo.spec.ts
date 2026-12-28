@@ -118,6 +118,16 @@ test.describe( 'single post head', () => {
 		await expect( page.locator( 'meta[property="og:description"]' ) ).toHaveCount( 0 );
 	} );
 
+	test( 'a long post with no excerpt gets a trimmed description with no "[…]" read-more marker', async ( { page } ) => {
+		await page.goto( '/blog/e2e-code-post/' );
+
+		for ( const tag of [ 'meta[name="description"]', 'meta[property="og:description"]' ] ) {
+			const description = await page.locator( tag ).getAttribute( 'content' );
+			expect( description ).toMatch( /^link link link .* word39…$/ );
+			expect( description ).not.toContain( '[' );
+		}
+	} );
+
 	test( 'a page gets no article share tags', async ( { page } ) => {
 		await page.goto( '/e2e-single-page/' );
 
