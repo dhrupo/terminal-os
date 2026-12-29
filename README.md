@@ -1,6 +1,6 @@
 # Terminal OS
 
-A WordPress block theme with a terminal look: dark and light modes, a command palette, keyboard shortcuts and a snake game. It runs [dhrupo.dev](https://dhrupo.dev).
+A WordPress block theme with a terminal look: dark and light modes, a command palette and keyboard shortcuts. It runs [dhrupo.dev](https://dhrupo.dev).
 
 Requires WordPress 6.6+ and PHP 7.4+.
 

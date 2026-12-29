@@ -716,6 +716,65 @@ test.describe( 'import-devto update', () => {
 		}
 	} );
 
+	test( 'uploads an image again when it was deleted from the media library', async ( { page } ) => {
+		const { post, bundleFile, ledgerFile } = pushThenChangeBundle( 'update-deleted-image' );
+		const [ coverBefore, inlineBefore ] = JSON.parse( readFileSync( ledgerFile, 'utf8' ) ).media;
+		expect( inlineBefore.source ).toBe( post.images[ 0 ] );
+		runWp( [ 'post', 'delete', String( inlineBefore.id ), '--force' ] );
+
+		const update = runImport( 'update', bundleFile, ledgerFile );
+
+		expect( update.status, update.output ).toBe( 0 );
+		const media = JSON.parse( readFileSync( ledgerFile, 'utf8' ) ).media;
+		expect( media ).toEqual( [ coverBefore, { source: inlineBefore.source, id: expect.any( Number ), url: expect.any( String ) } ] );
+		expect( media[ 1 ].id ).not.toBe( inlineBefore.id );
+		await page.goto( `/blog/${ post.slug }/` );
+		const image = page.locator( 'main' ).getByRole( 'img', { name: 'inline picture' } );
+		await expect( image ).toHaveAttribute( 'src', media[ 1 ].url );
+		expect( ( await page.request.get( media[ 1 ].url ) ).status() ).toBe( 200 );
+	} );
+
+	test( 'updates a post after its image was rotated in the media library', () => {
+		test.setTimeout( 60_000 );
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-rotated-image' );
+		const ledgerBefore = JSON.parse( readFileSync( ledgerFile, 'utf8' ) );
+		const inline = ledgerBefore.media[ 1 ];
+		try {
+			runWp( [ 'eval', `require_once ABSPATH . 'wp-admin/includes/image-edit.php'; $_REQUEST = array( 'target' => 'all', 'history' => wp_slash( '[{"r":90}]' ) ); wp_save_image( ${ inline.id } );` ] );
+			const rotatedUrl = runWp( [ 'eval', `echo wp_get_attachment_url( ${ inline.id } );` ] );
+			expect( rotatedUrl ).toMatch( /-e\d{13,}\.png$/ );
+
+			const update = runImport( 'update', bundleFile, ledgerFile );
+
+			expect( update.status, update.output ).toBe( 0 );
+			expect( update.output ).toContain( `updated: ${ post.slug } (post ${ postId })` );
+			expect( readPostContent( postId ) ).toContain( UPDATED_BODY );
+			expect( JSON.parse( readFileSync( ledgerFile, 'utf8' ) ) ).toEqual( ledgerBefore );
+		} finally {
+			// Undo sees a renamed file as not ours and keeps it.
+			runWp( [ 'post', 'delete', String( inline.id ), '--force' ] );
+		}
+	} );
+
+	test( 'skips a post whose ledger image id now belongs to another file, reports it and leaves its content', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-other-image' );
+		const contentBefore = readPostContent( postId );
+		const originalLedger = readFileSync( ledgerFile, 'utf8' );
+		const ledger = JSON.parse( originalLedger );
+		ledger.media[ 1 ].id = ledger.media[ 0 ].id;
+		writeFileSync( ledgerFile, JSON.stringify( ledger ) );
+		try {
+			const update = runImport( 'update', bundleFile, ledgerFile );
+
+			expect( update.status, update.output ).toBe( 1 );
+			expect( update.output ).toContain( `skipped: image not ours: ${ post.slug }` );
+			expect( readPostContent( postId ) ).toBe( contentBefore );
+			expect( JSON.parse( readFileSync( ledgerFile, 'utf8' ) ) ).toEqual( ledger );
+		} finally {
+			writeFileSync( ledgerFile, originalLedger );
+		}
+	} );
+
 	test( 'update with a ledger file it cannot write fails before it downloads or uploads a new image', async () => {
 		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-readonly-ledger' );
 		const { server: imageServer, site: imageSite, countRequests } = await serveFixedResponse( 200, 'image/png', readFileSync( path.join( __dirname, '..', '..', 'assets', 'img', 'og-cover.png' ) ) );
@@ -852,7 +911,7 @@ test.describe( 'import-devto bundle', () => {
 		await expect( main.locator( 'p:empty' ), 'empty paragraphs' ).toHaveCount( 0 );
 		await expect( main.locator( 'figure.wp-block-table td' ) ).toHaveText( [ 'apples', '3' ] );
 		await expect( main.locator( 'blockquote.wp-block-quote' ) ).toHaveText( 'A quoted line.' );
-		await expect( main.locator( 'li:not(:has(ul))' ) ).toHaveText( [ 'first item', 'second item', 'bold item', 'child', 'step one', 'step two' ] );
+		await expect( main.locator( 'li:not(:has(ul))' ) ).toHaveText( [ 'first item', 'second item', 'bold item', 'child', 'Line one line two', /^\s*loose text\s*loose code\s*$/, 'two words', 'step one', 'step two' ] );
 		await expect( main.locator( 'li br' ), 'line breaks inside list items' ).toHaveCount( 0 );
 		expect( content ).not.toMatch( /<li>\s*<br|<br\s*\/?>\s*(<\/li>|<ul)/ );
 		expect( await main.locator( 'li:has(> ul)' ).evaluate( ( item ) => item.firstChild?.textContent?.trim() ) ).toBe( 'parent' );
