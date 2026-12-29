@@ -1,0 +1,14 @@
+{
+	"posts": [
+		{
+			"slug": "e2e-import-post",
+			"title": "e2e imported post",
+			"date": "2024-05-06T07:08:09Z",
+			"excerpt": "A post copied from dev.to by the import script.",
+			"tags": [ "e2e-import-tag" ],
+			"cover": "http://localhost:8888/wp-content/themes/terminal-os/assets/img/og-cover.png",
+			"images": [ "http://localhost:8888/wp-content/themes/terminal-os/assets/img/og-cover.png?inline=1" ],
+			"content": "<!-- wp:paragraph --><p>Imported body text.</p><!-- /wp:paragraph --><!-- wp:image --><figure class=\"wp-block-image\"><img src=\"http://localhost:8888/wp-content/themes/terminal-os/assets/img/og-cover.png?inline=1\" alt=\"inline picture\"/></figure><!-- /wp:image -->"
+		}
+	]
+}
