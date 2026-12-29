@@ -8,6 +8,16 @@
 define( 'TERMINAL_OS_LIVE_URL', 'https://dhrupo.dev/' );
 
 /**
+ * Version a theme asset by its content, so CDN and browser caches fetch it again only when it changes.
+ *
+ * @param string $relative_path Asset path from the theme root.
+ * @return string First 8 hex characters of the file's MD5, or '' when the file is unreadable.
+ */
+function terminal_os_asset_version( $relative_path ) {
+	return substr( (string) md5_file( get_theme_file_path( $relative_path ) ), 0, 8 );
+}
+
+/**
  * Enqueue the site stylesheet.
  */
 function terminal_os_enqueue_styles() {
@@ -15,7 +25,7 @@ function terminal_os_enqueue_styles() {
 		'terminal-os-site',
 		get_theme_file_uri( 'assets/css/site.css' ),
 		array(),
-		wp_get_theme()->get( 'Version' )
+		terminal_os_asset_version( 'assets/css/site.css' )
 	);
 }
 add_action( 'wp_enqueue_scripts', 'terminal_os_enqueue_styles' );
@@ -24,13 +34,13 @@ add_action( 'wp_enqueue_scripts', 'terminal_os_enqueue_styles' );
  * Enqueue the theme toggle, site interactions, command palette and footer ticker.
  */
 function terminal_os_enqueue_scripts() {
-	$version = wp_get_theme()->get( 'Version' );
 	foreach ( array( 'theme', 'app', 'palette', 'ticker' ) as $script_name ) {
+		$script_path = 'assets/js/' . $script_name . '.js';
 		wp_enqueue_script(
 			'terminal-os-' . $script_name,
-			get_theme_file_uri( 'assets/js/' . $script_name . '.js' ),
+			get_theme_file_uri( $script_path ),
 			array(),
-			$version,
+			terminal_os_asset_version( $script_path ),
 			array(
 				'in_footer' => true,
 				'strategy'  => 'defer',
