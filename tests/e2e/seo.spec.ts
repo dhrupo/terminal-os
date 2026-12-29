@@ -123,7 +123,7 @@ test.describe( 'single post head', () => {
 
 		for ( const tag of [ 'meta[name="description"]', 'meta[property="og:description"]' ] ) {
 			const description = await page.locator( tag ).getAttribute( 'content' );
-			expect( description ).toMatch( /^link link link .* word39…$/ );
+			expect( description ).toMatch( /^link link link .* word36…$/ );
 			expect( description ).not.toContain( '[' );
 		}
 	} );

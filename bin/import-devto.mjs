@@ -4,13 +4,15 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 const USAGE = `Usage: node bin/import-devto.mjs bundle --site <url> --user <name> --devto-user <name> --bundle <file> [--api <url>]
-       node bin/import-devto.mjs push|undo --site <url> --user <name> --bundle <file> --ledger <file>
+       node bin/import-devto.mjs push|update|undo --site <url> --user <name> --bundle <file> --ledger <file>
 bundle logs in to the site's block editor with the password in WP_PASSWORD (use a local test site).
-push and undo read the application password from WP_APP_PASSWORD.`;
+update rewrites only the content of the posts in the ledger, so their ids, URLs and dates stay.
+push, update and undo read the application password from WP_APP_PASSWORD.`;
 const ANY_POST_STATUS = 'publish,future,draft,pending,private,trash';
 const COMMANDS = {
 	bundle: { required: [ 'site', 'user', 'devto-user', 'bundle' ], passwordVariable: 'WP_PASSWORD' },
 	push: { required: [ 'site', 'user', 'bundle', 'ledger' ], passwordVariable: 'WP_APP_PASSWORD' },
+	update: { required: [ 'site', 'user', 'bundle', 'ledger' ], passwordVariable: 'WP_APP_PASSWORD' },
 	undo: { required: [ 'site', 'user', 'ledger' ], passwordVariable: 'WP_APP_PASSWORD' },
 };
 const HTTP_TOO_MANY_REQUESTS = 429;
@@ -203,11 +205,51 @@ async function push( callRest, site, bundleFile, ledgerFile ) {
 	}
 }
 
-async function undo( callRest, site, ledgerFile ) {
+function readExistingLedger( ledgerFile, site ) {
 	if ( ! existsSync( ledgerFile ) ) {
 		throw new Error( `No ledger file: ${ ledgerFile }` );
 	}
-	const ledger = readLedger( ledgerFile, site );
+	return readLedger( ledgerFile, site );
+}
+
+async function update( callRest, site, bundleFile, ledgerFile ) {
+	const ledger = readExistingLedger( ledgerFile, site );
+	const { posts } = JSON.parse( readFileSync( bundleFile, 'utf8' ) );
+	// Same reason as push: a new image upload must never happen before the ledger can record it.
+	saveLedger( ledgerFile, ledger );
+	for ( const item of ledger.posts ) {
+		const post = posts.find( ( bundlePost ) => bundlePost.slug === item.slug );
+		const result = await updatePost( callRest, ledger, ledgerFile, item, post );
+		if ( 'updated' !== result ) {
+			console.error( `skipped: ${ result }: ${ item.slug }` );
+			process.exitCode = 1;
+			continue;
+		}
+		console.log( `updated: ${ item.slug } (post ${ item.id })` );
+	}
+}
+
+async function updatePost( callRest, ledger, ledgerFile, item, post ) {
+	if ( ! post ) {
+		return 'not in bundle';
+	}
+	const found = await findLedgerItem( callRest, 'posts', item );
+	if ( ! found ) {
+		return 'gone';
+	}
+	if ( ! IS_LEDGER_ITEM.posts( item, found ) ) {
+		return 'not ours';
+	}
+	if ( 'trash' === found.status ) {
+		return 'in trash';
+	}
+	const content = await pointContentAtUploadedImages( callRest, ledger, ledgerFile, post );
+	await callRest( `posts/${ item.id }`, { method: 'POST', json: { content } } );
+	return 'updated';
+}
+
+async function undo( callRest, site, ledgerFile ) {
+	const ledger = readExistingLedger( ledgerFile, site );
 	for ( const route of [ 'posts', 'media', 'tags' ] ) {
 		for ( const item of [ ...ledger[ route ] ] ) {
 			const result = await deleteLedgerItem( callRest, route, item );
@@ -230,13 +272,17 @@ const IS_LEDGER_ITEM = {
 	tags: ( item, found ) => item.name === found.name,
 };
 
-async function deleteLedgerItem( callRest, route, item ) {
-	const found = await callRest( `${ route }/${ item.id }?context=edit` ).catch( ( error ) => {
+function findLedgerItem( callRest, route, item ) {
+	return callRest( `${ route }/${ item.id }?context=edit` ).catch( ( error ) => {
 		if ( ! ALREADY_GONE_CODES.includes( error.code ) ) {
 			throw error;
 		}
 		return null;
 	} );
+}
+
+async function deleteLedgerItem( callRest, route, item ) {
+	const found = await findLedgerItem( callRest, route, item );
 	if ( ! found ) {
 		return 'already gone';
 	}
@@ -308,6 +354,15 @@ function convertToBlocks( page, html ) {
 		// The converter keeps a classed div as one raw HTML block, so dev.to's wrappers must go for code and tables to convert.
 		body.querySelectorAll( 'a.article-body-image-wrapper, div.highlight, div.table-wrapper-paragraph' ).forEach( ( wrapper ) => wrapper.replaceWith( ...wrapper.childNodes ) );
 		body.querySelectorAll( 'pre > code' ).forEach( ( code ) => ( code.textContent = code.textContent ) );
+		// dev.to writes "<li>\n<strong>"; the converter turns that edge newline into a <br>.
+		body.querySelectorAll( 'li' ).forEach( ( item ) => {
+			if ( Node.TEXT_NODE === item.firstChild?.nodeType ) {
+				item.firstChild.textContent = item.firstChild.textContent.trimStart();
+			}
+			if ( Node.TEXT_NODE === item.lastChild?.nodeType ) {
+				item.lastChild.textContent = item.lastChild.textContent.trimEnd();
+			}
+		} );
 		// Moving an image out of its <p> into a figure leaves that <p> as an empty paragraph block.
 		const blocks = window.wp.blocks.rawHandler( { HTML: body.innerHTML } ).filter(
 			( block ) => 'core/paragraph' !== block.name || String( block.attributes.content ?? '' ).trim()
@@ -363,6 +418,8 @@ async function main() {
 	const callRest = createRestClient( options.site, options.user, options.password );
 	if ( 'push' === options.command ) {
 		await push( callRest, options.site, options.bundleFile, options.ledgerFile );
+	} else if ( 'update' === options.command ) {
+		await update( callRest, options.site, options.bundleFile, options.ledgerFile );
 	} else {
 		await undo( callRest, options.site, options.ledgerFile );
 	}

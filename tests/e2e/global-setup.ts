@@ -74,7 +74,7 @@ foreach ( $fixtures as $fixture ) {
 
 export const CODE_SAMPLE = 'function greet() {\n\treturn "<b>hi</b>";\n}\n\n  // two-space indent kept\nconst longLine = "' + 'x'.repeat( 200 ) + '";';
 
-// A long code line, a wide table and a quote, so phone tests can catch sideways scroll.
+// A long code line, a wide table and a quote, so phone tests can catch sideways scroll; a list and inline code for the post look.
 const WIDE_TABLE_CELL = 'https://example.com/a-very-long-unbreakable-path-segment-for-phone-layout-checks';
 
 // Over core's 55-word auto excerpt, so the share description gets trimmed.
@@ -91,8 +91,10 @@ $code_block = '<!-- wp:code --><pre class="wp-block-code"><code>' . esc_html( $c
 $content    = $code_block
 	. '<!-- wp:table --><figure class="wp-block-table"><table><thead><tr><th>link</th><th>link</th><th>link</th></tr></thead>'
 	. '<tbody><tr><td>' . $cell . '</td><td>' . $cell . '</td><td>' . $cell . '</td></tr></tbody></table></figure><!-- /wp:table -->'
-	. '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote inside the code post.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->'
+	. '<!-- wp:quote --><blockquote class="wp-block-quote"><!-- wp:paragraph --><p>A quote inside the code post, with <code>inline code</code>.</p><!-- /wp:paragraph --></blockquote><!-- /wp:quote -->'
 	. '<!-- wp:paragraph --><p>${ LONG_LINK_PARAGRAPH }</p><!-- /wp:paragraph -->'
+	. '<!-- wp:list --><ul class="wp-block-list"><!-- wp:list-item --><li>A list item</li><!-- /wp:list-item --></ul><!-- /wp:list -->'
+	. '<!-- wp:paragraph --><p>Run <code>npm test</code> first.</p><!-- /wp:paragraph -->'
 	. '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://example.com/">Get the code</a></div><!-- /wp:button --></div><!-- /wp:buttons -->';
 $protected  = '<!-- wp:paragraph --><p>Secret body.</p><!-- /wp:paragraph -->';
 // The protected post's excerpt must stay hidden; the code-only post's auto excerpt is empty.
