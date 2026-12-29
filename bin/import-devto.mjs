@@ -96,6 +96,13 @@ function saveLedger( ledgerFile, ledger ) {
 	writeFileSync( ledgerFile, JSON.stringify( ledger, null, '\t' ) + '\n' );
 }
 
+// WordPress takes the file type from the name's extension and refuses a name without one.
+function nameImageFile( address, type ) {
+	const name = path.basename( new URL( address ).pathname );
+	const imageExtension = type?.match( /^image\/(\w+)/ )?.[ 1 ];
+	return path.extname( name ) || ! imageExtension ? name : `${ name }.${ imageExtension }`;
+}
+
 async function uploadImage( callRest, ledger, ledgerFile, source ) {
 	const uploaded = ledger.media.find( ( media ) => media.source === source );
 	if ( uploaded ) {
@@ -107,11 +114,8 @@ async function uploadImage( callRest, ledger, ledgerFile, source ) {
 	if ( ! response.ok ) {
 		throw new Error( `Image download failed (${ response.status }): ${ source }` );
 	}
-	const file = {
-		name: path.basename( new URL( address ).pathname ),
-		type: response.headers.get( 'content-type' ),
-		bytes: Buffer.from( await response.arrayBuffer() ),
-	};
+	const type = response.headers.get( 'content-type' );
+	const file = { name: nameImageFile( address, type ), type, bytes: Buffer.from( await response.arrayBuffer() ) };
 	const media = await callRest( 'media', { method: 'POST', file } );
 	const entry = { source, id: media.id, url: media.source_url };
 	ledger.media.push( entry );
@@ -144,13 +148,18 @@ async function findOrCreateTag( callRest, ledger, ledgerFile, name ) {
 	return tag.id;
 }
 
+// Trashing renames a post's slug to "<slug>__trashed", first cutting the slug to 191 characters
+// and any dash it then ends with (wp_truncate_slug), so a post can hold either name.
+function slugsOfPost( slug ) {
+	return [ slug, `${ slug.slice( 0, 191 ).replace( /-+$/, '' ) }__trashed` ];
+}
+
 async function pushPost( callRest, ledger, ledgerFile, post ) {
 	if ( ledger.posts.some( ( made ) => made.slug === post.slug ) ) {
 		console.log( `kept: ${ post.slug }` );
 		return true;
 	}
-	// Trashing renames a post's slug to "<slug>__trashed", so look for that name too.
-	const slugs = [ post.slug, `${ post.slug }__trashed` ].map( encodeURIComponent ).join( ',' );
+	const slugs = slugsOfPost( post.slug ).map( encodeURIComponent ).join( ',' );
 	const holders = await callRest( `posts?context=edit&status=${ ANY_POST_STATUS }&slug=${ slugs }` );
 	if ( holders.length ) {
 		const reason = holders.every( ( holder ) => 'trash' === holder.status ) ? 'in trash' : 'not ours';
@@ -176,7 +185,7 @@ async function pushPost( callRest, ledger, ledgerFile, post ) {
 			featured_media: cover?.id ?? 0,
 		},
 	} );
-	ledger.posts.push( { slug: post.slug, id: created.id } );
+	ledger.posts.push( { slug: post.slug, siteSlug: created.slug, id: created.id } );
 	saveLedger( ledgerFile, ledger );
 	console.log( `made: ${ post.slug } (post ${ created.id })` );
 	return true;
@@ -185,6 +194,8 @@ async function pushPost( callRest, ledger, ledgerFile, post ) {
 async function push( callRest, site, bundleFile, ledgerFile ) {
 	const { posts } = JSON.parse( readFileSync( bundleFile, 'utf8' ) );
 	const ledger = readLedger( ledgerFile, site );
+	// Write before any request, so a ledger path that cannot be written fails before anything is made.
+	saveLedger( ledgerFile, ledger );
 	for ( const post of posts ) {
 		if ( ! await pushPost( callRest, ledger, ledgerFile, post ) ) {
 			process.exitCode = 1;
@@ -198,19 +209,42 @@ async function undo( callRest, site, ledgerFile ) {
 	}
 	const ledger = readLedger( ledgerFile, site );
 	for ( const route of [ 'posts', 'media', 'tags' ] ) {
-		while ( ledger[ route ].length ) {
-			const { id } = ledger[ route ][ 0 ];
-			const result = await callRest( `${ route }/${ id }?force=true`, { method: 'DELETE' } ).catch( ( error ) => {
-				if ( ! ALREADY_GONE_CODES.includes( error.code ) ) {
-					throw error;
-				}
-				return null;
-			} );
-			ledger[ route ].shift();
+		for ( const item of [ ...ledger[ route ] ] ) {
+			const result = await deleteLedgerItem( callRest, route, item );
+			if ( 'not ours' === result ) {
+				console.error( `skipped: not ours: ${ route } ${ item.id }` );
+				process.exitCode = 1;
+				continue;
+			}
+			ledger[ route ].splice( ledger[ route ].indexOf( item ), 1 );
 			saveLedger( ledgerFile, ledger );
-			console.log( result ? `deleted: ${ route } ${ id }` : `already gone: ${ route } ${ id }` );
+			console.log( `${ result }: ${ route } ${ item.id }` );
 		}
 	}
+}
+
+// A site rebuilt at the same address can give a ledger id to new content, so the id alone does not prove it is ours.
+const IS_LEDGER_ITEM = {
+	posts: ( item, found ) => slugsOfPost( item.siteSlug ?? item.slug ).includes( found.slug ),
+	media: ( item, found ) => item.url === found.source_url,
+	tags: ( item, found ) => item.name === found.name,
+};
+
+async function deleteLedgerItem( callRest, route, item ) {
+	const found = await callRest( `${ route }/${ item.id }?context=edit` ).catch( ( error ) => {
+		if ( ! ALREADY_GONE_CODES.includes( error.code ) ) {
+			throw error;
+		}
+		return null;
+	} );
+	if ( ! found ) {
+		return 'already gone';
+	}
+	if ( ! IS_LEDGER_ITEM[ route ]( item, found ) ) {
+		return 'not ours';
+	}
+	await callRest( `${ route }/${ item.id }?force=true`, { method: 'DELETE' } );
+	return 'deleted';
 }
 
 async function fetchWithTimeout( url ) {

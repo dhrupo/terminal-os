@@ -77,7 +77,7 @@ function runScript( args: string[], env: Record<string, string> ): Promise<{ sta
 	} );
 }
 
-async function serveFixedResponse( status: number, contentType: string, body: string ) {
+async function serveFixedResponse( status: number, contentType: string, body: string | Buffer ) {
 	let requests = 0;
 	const server = createServer( ( request, response ) => {
 		requests++;
@@ -311,6 +311,126 @@ test.describe( 'import-devto push and undo', () => {
 		expect( countTagsNamed( post.tags[ 0 ] ) ).toBe( '0' );
 	} );
 
+	// WordPress gives a post asked to be "feed" the slug "feed-2", because feed slugs are reserved.
+	test( 'undo removes a post that WordPress saved under a different slug than the one asked for', () => {
+		const { bundleFile, ledgerFile } = writeBundleForTest( 'reserved-slug', ( bundlePost ) => {
+			bundlePost.slug = 'feed';
+			bundlePost.cover = '';
+			bundlePost.images = [];
+			bundlePost.tags = [];
+		} );
+		try {
+			const push = runImport( 'push', bundleFile, ledgerFile );
+			expect( push.status, push.output ).toBe( 0 );
+			const postId = String( JSON.parse( readFileSync( ledgerFile, 'utf8' ) ).posts[ 0 ].id );
+			expect( runWp( [ 'post', 'get', postId, '--field=post_name' ] ) ).toBe( 'feed-2' );
+
+			const undo = runImport( 'undo', bundleFile, ledgerFile );
+
+			expect( undo.status, undo.output ).toBe( 0 );
+			expect( undo.output ).toContain( `deleted: posts ${ postId }` );
+			expect( runWp( [ 'post', 'list', '--post_type=post', '--name=feed-2', '--post_status=publish,draft,trash', '--format=count' ] ) ).toBe( '0' );
+		} finally {
+			deletePostsWithSlug( 'feed-2' );
+		}
+	} );
+
+	test( 'undo removes a trashed post whose slug is longer than the 191 characters trashing keeps', () => {
+		const longSlug = `e2e-import-long-slug-${ 'a'.repeat( 174 ) }`;
+		const { bundleFile, ledgerFile } = writeBundleForTest( 'long-slug', ( bundlePost ) => {
+			bundlePost.slug = longSlug;
+			bundlePost.cover = '';
+			bundlePost.images = [];
+			bundlePost.tags = [];
+		} );
+		const push = runImport( 'push', bundleFile, ledgerFile );
+		expect( push.status, push.output ).toBe( 0 );
+		const postId = String( JSON.parse( readFileSync( ledgerFile, 'utf8' ) ).posts[ 0 ].id );
+		try {
+			runWp( [ 'post', 'delete', postId ] );
+			expect( runWp( [ 'post', 'get', postId, '--field=post_name' ] ) ).toBe( `${ longSlug.slice( 0, 191 ) }__trashed` );
+
+			const undo = runImport( 'undo', bundleFile, ledgerFile );
+
+			expect( undo.status, undo.output ).toBe( 0 );
+			expect( undo.output ).toContain( `deleted: posts ${ postId }` );
+		} finally {
+			runWp( [ 'eval', `wp_delete_post( ${ postId }, true );` ] );
+		}
+	} );
+
+	// A site rebuilt at the same address hands the ledger's ids to new content.
+	test( 'undo skips a ledger id that now belongs to other content, reports it and keeps it in the ledger', () => {
+		const { bundleFile, ledgerFile } = writeBundleForTest( 'reused-id' );
+		const push = runImport( 'push', bundleFile, ledgerFile );
+		expect( push.status, push.output ).toBe( 0 );
+		const madeLedger = readFileSync( ledgerFile, 'utf8' );
+		const otherPostName = 'e2e-import-reused-id-other';
+		const otherTagName = 'e2e-import-reused-id-other-tag';
+		const otherPostId = runWp( [ 'post', 'create', `--post_name=${ otherPostName }`, '--post_title=Other post', '--post_status=publish', `--post_date=${ OLDER_THAN_SEEDED_POSTS }`, '--porcelain' ] );
+		const otherMediaId = runWp( [ 'media', 'import', 'wp-content/themes/terminal-os/assets/img/og-cover.png', '--porcelain' ] );
+		const otherTagId = runWp( [ 'term', 'create', 'post_tag', otherTagName, '--porcelain' ] );
+		const ledger = JSON.parse( madeLedger );
+		ledger.posts[ 0 ].id = Number( otherPostId );
+		ledger.media[ 0 ].id = Number( otherMediaId );
+		ledger.tags[ 0 ].id = Number( otherTagId );
+		writeFileSync( ledgerFile, JSON.stringify( ledger ) );
+		try {
+			const undo = runImport( 'undo', bundleFile, ledgerFile );
+
+			expect( undo.status, undo.output ).toBe( 1 );
+			for ( const item of [ `posts ${ otherPostId }`, `media ${ otherMediaId }`, `tags ${ otherTagId }` ] ) {
+				expect( undo.output ).toContain( `skipped: not ours: ${ item }` );
+			}
+			expect( runWp( [ 'post', 'get', otherPostId, '--field=post_name' ] ) ).toBe( otherPostName );
+			expect( runWp( [ 'post', 'get', otherMediaId, '--field=post_type' ] ) ).toBe( 'attachment' );
+			expect( runWp( [ 'term', 'get', 'post_tag', otherTagId, '--field=name' ] ) ).toBe( otherTagName );
+			const keptLedger = JSON.parse( readFileSync( ledgerFile, 'utf8' ) );
+			expect( [ keptLedger.posts, keptLedger.media, keptLedger.tags ] ).toEqual( [ ledger.posts, [ ledger.media[ 0 ] ], ledger.tags ] );
+		} finally {
+			// Put back the ledger push wrote, so afterEach's undo removes what push made.
+			writeFileSync( ledgerFile, madeLedger );
+			runWp( [ 'eval', `wp_delete_post( ${ otherPostId }, true ); wp_delete_attachment( ${ otherMediaId }, true ); wp_delete_term( ${ otherTagId }, 'post_tag' );` ] );
+		}
+	} );
+
+	test( 'push with a ledger path it cannot write fails, names the path and makes nothing on the site', () => {
+		const { post, bundleFile } = writeBundleForTest( 'unwritable-ledger', ( bundlePost ) => {
+			bundlePost.cover = '';
+			bundlePost.images = [];
+			bundlePost.tags = [];
+		} );
+		const ledgerFile = path.join( path.dirname( bundleFile ), 'missing-folder', 'ledger.json' );
+		try {
+			const push = runImport( 'push', bundleFile, ledgerFile );
+
+			expect( push.status, push.output ).toBe( 1 );
+			expect( push.output ).toContain( ledgerFile );
+			expect( push.output ).not.toContain( 'made:' );
+			expect( runWp( [ 'post', 'list', '--post_type=post', `--name=${ post.slug }`, '--post_status=publish,draft,trash', '--format=count' ] ) ).toBe( '0' );
+		} finally {
+			deletePostsWithSlug( post.slug );
+		}
+	} );
+
+	test( 'an image address with no file extension is uploaded with one taken from its content type', async ( { page } ) => {
+		const imageBytes = readFileSync( path.join( __dirname, '..', '..', 'assets', 'img', 'og-cover.png' ) );
+		const { server: imageServer, site: imageSite } = await serveFixedResponse( 200, 'image/png', imageBytes );
+		const extensionlessSource = `${ imageSite }/photo?w=800`;
+		const { post, bundleFile, ledgerFile } = writeBundleForTest( 'extensionless-image', ( bundlePost ) => {
+			pointFirstImageAt( bundlePost, extensionlessSource );
+		} );
+		try {
+			const push = await runScript( [ 'push', '--bundle', bundleFile, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+			expect( push.status, push.output ).toBe( 0 );
+			await page.goto( `/blog/${ post.slug }/` );
+			await expect( page.locator( 'main' ).getByRole( 'img', { name: 'inline picture' } ) ).toHaveAttribute( 'src', new RegExp( `^${ SITE }/wp-content/uploads/.+/photo[^/]*\\.png$` ) );
+		} finally {
+			imageServer.close();
+		}
+	} );
+
 	test( 'undo stops and keeps the ledger when the site has no such route', async () => {
 		const noRouteSite = createServer( ( request, response ) => {
 			response.writeHead( 404, { 'Content-Type': 'application/json' } );
@@ -325,7 +445,7 @@ test.describe( 'import-devto push and undo', () => {
 			const undo = await runScript( [ 'undo', '--site', site, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
 
 			expect( undo.status, undo.output ).not.toBe( 0 );
-			expect( undo.output ).toContain( 'DELETE posts/123?force=true failed: 404' );
+			expect( undo.output ).toContain( 'GET posts/123?context=edit failed: 404' );
 			expect( readFileSync( ledgerFile, 'utf8' ) ).toBe( ledgerText );
 		} finally {
 			noRouteSite.close();
@@ -378,7 +498,7 @@ test.describe( 'import-devto push and undo', () => {
 			const undo = await runScript( [ 'undo', '--site', site, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
 
 			expect( undo.status, undo.output ).toBe( 1 );
-			expect( undo.output ).toContain( 'DELETE posts/123?force=true failed: 404' );
+			expect( undo.output ).toContain( 'GET posts/123?context=edit failed: 404' );
 			expect( readFileSync( ledgerFile, 'utf8' ) ).toBe( ledgerText );
 		} finally {
 			htmlErrorSite.close();
