@@ -69,23 +69,27 @@ function createRestClient( site, user, password ) {
 			body = file.bytes;
 		}
 		const response = await fetch( `${ site }/wp-json/wp/v2/${ route }`, { method, headers, body } );
-		const data = await response.json();
-		if ( ! response.ok ) {
-			throw Object.assign( new Error( `${ method } ${ route } failed: ${ response.status } ${ data.message }` ), {
-				status: response.status,
-				code: data.code,
-				data: data.data,
+		const data = await response.json().catch( () => null );
+		if ( ! response.ok || null === data ) {
+			throw Object.assign( new Error( `${ method } ${ route } failed: ${ response.status } ${ data?.message ?? 'non-JSON response' }` ), {
+				code: data?.code,
+				data: data?.data,
 			} );
 		}
 		return data;
 	};
 }
 
-function readLedger( ledgerFile ) {
+// Ledger ids are only valid on the site that made them; undo on another site would force-delete its posts.
+function readLedger( ledgerFile, site ) {
 	if ( ! existsSync( ledgerFile ) ) {
-		return { posts: [], media: [], tags: [] };
+		return { site, posts: [], media: [], tags: [] };
 	}
-	return JSON.parse( readFileSync( ledgerFile, 'utf8' ) );
+	const ledger = JSON.parse( readFileSync( ledgerFile, 'utf8' ) );
+	if ( ledger.site !== site ) {
+		throw new Error( `${ ledgerFile } belongs to ${ ledger.site ?? 'no site' }, not ${ site }` );
+	}
+	return ledger;
 }
 
 function saveLedger( ledgerFile, ledger ) {
@@ -178,9 +182,9 @@ async function pushPost( callRest, ledger, ledgerFile, post ) {
 	return true;
 }
 
-async function push( callRest, bundleFile, ledgerFile ) {
+async function push( callRest, site, bundleFile, ledgerFile ) {
 	const { posts } = JSON.parse( readFileSync( bundleFile, 'utf8' ) );
-	const ledger = readLedger( ledgerFile );
+	const ledger = readLedger( ledgerFile, site );
 	for ( const post of posts ) {
 		if ( ! await pushPost( callRest, ledger, ledgerFile, post ) ) {
 			process.exitCode = 1;
@@ -188,8 +192,11 @@ async function push( callRest, bundleFile, ledgerFile ) {
 	}
 }
 
-async function undo( callRest, ledgerFile ) {
-	const ledger = readLedger( ledgerFile );
+async function undo( callRest, site, ledgerFile ) {
+	if ( ! existsSync( ledgerFile ) ) {
+		throw new Error( `No ledger file: ${ ledgerFile }` );
+	}
+	const ledger = readLedger( ledgerFile, site );
 	for ( const route of [ 'posts', 'media', 'tags' ] ) {
 		while ( ledger[ route ].length ) {
 			const { id } = ledger[ route ][ 0 ];
@@ -321,13 +328,13 @@ async function main() {
 	}
 	const callRest = createRestClient( options.site, options.user, options.password );
 	if ( 'push' === options.command ) {
-		await push( callRest, options.bundleFile, options.ledgerFile );
+		await push( callRest, options.site, options.bundleFile, options.ledgerFile );
 	} else {
-		await undo( callRest, options.ledgerFile );
+		await undo( callRest, options.site, options.ledgerFile );
 	}
 }
 
 main().catch( ( error ) => {
-	console.error( error.message );
+	console.error( error.cause ? `${ error.message }: ${ error.cause.message || error.cause.code }` : error.message );
 	process.exitCode = 1;
 } );

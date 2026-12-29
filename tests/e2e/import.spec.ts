@@ -10,6 +10,8 @@ import { runWp } from './wp-cli';
 const SITE = 'http://localhost:8888';
 const BUNDLE_FIXTURE = path.join( __dirname, 'fixtures', 'devto-bundle.json' );
 const APP_PASSWORD_NAME = 'e2e-import';
+// The chromium project runs at the same time and checks the newest posts, so posts made here must sort last.
+const OLDER_THAN_SEEDED_POSTS = '2000-01-01 00:00:00';
 
 type BundlePost = { slug: string; title: string; tags: string[]; cover: string; images: string[]; content: string };
 
@@ -73,6 +75,21 @@ function runScript( args: string[], env: Record<string, string> ): Promise<{ sta
 		child.stderr.on( 'data', ( chunk ) => ( output += chunk ) );
 		child.on( 'close', ( status ) => resolve( { status, output } ) );
 	} );
+}
+
+async function serveFixedResponse( status: number, contentType: string, body: string ) {
+	let requests = 0;
+	const server = createServer( ( request, response ) => {
+		requests++;
+		response.writeHead( status, { 'Content-Type': contentType } );
+		response.end( body );
+	} );
+	await new Promise<void>( ( resolve ) => server.listen( 0, '127.0.0.1', resolve ) );
+	return { server, site: `http://127.0.0.1:${ ( server.address() as AddressInfo ).port }`, countRequests: () => requests };
+}
+
+function makeTempFilePath( name = 'ledger.json' ) {
+	return path.join( mkdtempSync( path.join( tmpdir(), 'import-devto-' ) ), name );
 }
 
 function runBundle( args: string[] ) {
@@ -153,23 +170,25 @@ test.describe( 'import-devto push and undo', () => {
 
 	test( 'a slug held by a post it did not make is skipped, reported and never touched by undo', async ( { request } ) => {
 		const { post, bundleFile, ledgerFile } = writeBundleForTest( 'not-ours' );
-		const ownPostId = runWp( [ 'post', 'create', `--post_name=${ post.slug }`, '--post_title=Own post', '--post_status=publish', '--porcelain' ] );
+		const ownPostId = runWp( [ 'post', 'create', `--post_name=${ post.slug }`, '--post_title=Own post', '--post_status=publish', `--post_date=${ OLDER_THAN_SEEDED_POSTS }`, '--porcelain' ] );
+		try {
+			const push = runImport( 'push', bundleFile, ledgerFile );
 
-		const push = runImport( 'push', bundleFile, ledgerFile );
-
-		expect( push.status, push.output ).not.toBe( 0 );
-		expect( push.output ).toContain( `skipped: not ours: ${ post.slug }` );
-		expect( push.output ).not.toContain( 'made:' );
-		const undo = runImport( 'undo', bundleFile, ledgerFile );
-		expect( undo.output ).not.toContain( 'deleted:' );
-		expect( runWp( [ 'post', 'get', ownPostId, '--field=post_title' ] ) ).toBe( 'Own post' );
-		expect( ( await request.get( `/blog/${ post.slug }/` ) ).status() ).toBe( 200 );
-		deletePostsWithSlug( post.slug );
+			expect( push.status, push.output ).not.toBe( 0 );
+			expect( push.output ).toContain( `skipped: not ours: ${ post.slug }` );
+			expect( push.output ).not.toContain( 'made:' );
+			const undo = runImport( 'undo', bundleFile, ledgerFile );
+			expect( undo.output ).not.toContain( 'deleted:' );
+			expect( runWp( [ 'post', 'get', ownPostId, '--field=post_title' ] ) ).toBe( 'Own post' );
+			expect( ( await request.get( `/blog/${ post.slug }/` ) ).status() ).toBe( 200 );
+		} finally {
+			deletePostsWithSlug( post.slug );
+		}
 	} );
 
 	test( 'a slug held by a trashed post is skipped and reported, and the post stays in the trash', () => {
 		const { post, bundleFile, ledgerFile } = writeBundleForTest( 'in-trash' );
-		const trashedPostId = runWp( [ 'post', 'create', `--post_name=${ post.slug }`, '--post_title=Trashed post', '--post_status=publish', '--porcelain' ] );
+		const trashedPostId = runWp( [ 'post', 'create', `--post_name=${ post.slug }`, '--post_title=Trashed post', '--post_status=publish', `--post_date=${ OLDER_THAN_SEEDED_POSTS }`, '--porcelain' ] );
 		runWp( [ 'post', 'delete', trashedPostId ] );
 
 		const push = runImport( 'push', bundleFile, ledgerFile );
@@ -298,11 +317,11 @@ test.describe( 'import-devto push and undo', () => {
 			response.end( JSON.stringify( { code: 'rest_no_route', message: 'No route was found matching the URL and request method.' } ) );
 		} );
 		await new Promise<void>( ( resolve ) => noRouteSite.listen( 0, '127.0.0.1', resolve ) );
+		const site = `http://127.0.0.1:${ ( noRouteSite.address() as AddressInfo ).port }`;
 		const ledgerFile = path.join( mkdtempSync( path.join( tmpdir(), 'import-devto-' ) ), 'ledger.json' );
-		const ledgerText = JSON.stringify( { posts: [ { slug: 'e2e-import-no-route', id: 123 } ], media: [], tags: [] } );
+		const ledgerText = JSON.stringify( { site, posts: [ { slug: 'e2e-import-no-route', id: 123 } ], media: [], tags: [] } );
 		writeFileSync( ledgerFile, ledgerText );
 		try {
-			const site = `http://127.0.0.1:${ ( noRouteSite.address() as AddressInfo ).port }`;
 			const undo = await runScript( [ 'undo', '--site', site, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
 
 			expect( undo.status, undo.output ).not.toBe( 0 );
@@ -311,6 +330,81 @@ test.describe( 'import-devto push and undo', () => {
 		} finally {
 			noRouteSite.close();
 		}
+	} );
+
+	test( 'push and undo refuse a ledger made for another site and send it no request', async () => {
+		const { bundleFile, ledgerFile } = writeBundleForTest( 'other-site' );
+		const push = runImport( 'push', bundleFile, ledgerFile );
+		expect( push.status, push.output ).toBe( 0 );
+		const ledgerText = readFileSync( ledgerFile, 'utf8' );
+		const { server: otherSite, site, countRequests } = await serveFixedResponse( 200, 'application/json', '[]' );
+		try {
+			for ( const command of [ 'undo', 'push' ] ) {
+				const run = await runScript( [ command, '--site', site, '--bundle', bundleFile, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+				expect( run.status, run.output ).toBe( 1 );
+				expect( run.output ).toContain( `${ ledgerFile } belongs to ${ SITE }, not ${ site }` );
+			}
+			expect( countRequests() ).toBe( 0 );
+			expect( readFileSync( ledgerFile, 'utf8' ) ).toBe( ledgerText );
+		} finally {
+			otherSite.close();
+		}
+	} );
+
+	test( 'undo refuses a ledger that names no site, sends no request and keeps the ledger', async () => {
+		const { server: fakeSite, site, countRequests } = await serveFixedResponse( 200, 'application/json', '{}' );
+		const ledgerFile = makeTempFilePath();
+		const ledgerText = JSON.stringify( { posts: [ { slug: 'e2e-import-no-site', id: 123 } ], media: [], tags: [] } );
+		writeFileSync( ledgerFile, ledgerText );
+		try {
+			const undo = await runScript( [ 'undo', '--site', site, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+			expect( undo.status, undo.output ).toBe( 1 );
+			expect( undo.output ).toContain( `${ ledgerFile } belongs to no site, not ${ site }` );
+			expect( countRequests() ).toBe( 0 );
+			expect( readFileSync( ledgerFile, 'utf8' ) ).toBe( ledgerText );
+		} finally {
+			fakeSite.close();
+		}
+	} );
+
+	test( 'undo names the request and its status when the site answers with an HTML error page', async () => {
+		const { server: htmlErrorSite, site } = await serveFixedResponse( 404, 'text/html', '<!DOCTYPE html><html><body>Not Found</body></html>' );
+		const ledgerFile = makeTempFilePath();
+		const ledgerText = JSON.stringify( { site, posts: [ { slug: 'e2e-import-html-error', id: 123 } ], media: [], tags: [] } );
+		writeFileSync( ledgerFile, ledgerText );
+		try {
+			const undo = await runScript( [ 'undo', '--site', site, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+			expect( undo.status, undo.output ).toBe( 1 );
+			expect( undo.output ).toContain( 'DELETE posts/123?force=true failed: 404' );
+			expect( readFileSync( ledgerFile, 'utf8' ) ).toBe( ledgerText );
+		} finally {
+			htmlErrorSite.close();
+		}
+	} );
+
+	test( 'undo with a ledger file that does not exist fails and names the file', () => {
+		const ledgerFile = makeTempFilePath( 'missing-ledger.json' );
+
+		const undo = runImport( 'undo', BUNDLE_FIXTURE, ledgerFile );
+
+		expect( undo.status, undo.output ).toBe( 1 );
+		expect( undo.output ).toContain( `No ledger file: ${ ledgerFile }` );
+	} );
+
+	test( 'push to a site that refuses the connection names the reason', async () => {
+		const closedServer = createServer();
+		await new Promise<void>( ( resolve ) => closedServer.listen( 0, '127.0.0.1', resolve ) );
+		const site = `http://127.0.0.1:${ ( closedServer.address() as AddressInfo ).port }`;
+		await new Promise( ( resolve ) => closedServer.close( resolve ) );
+		const ledgerFile = makeTempFilePath();
+
+		const push = await runScript( [ 'push', '--site', site, '--bundle', BUNDLE_FIXTURE, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+		expect( push.status, push.output ).toBe( 1 );
+		expect( push.output ).toContain( 'ECONNREFUSED' );
 	} );
 
 	test( 'a tag that already exists is reused even when more than 100 other tags contain its name', () => {
