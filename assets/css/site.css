@@ -327,7 +327,16 @@ h3.cmd::after {
 .post-header h1 { margin: 6px 0 0; color: var(--fg-strong); font-size: 26px; line-height: 1.25; }
 .post-cover { margin: 0 0 24px; }
 .post-cover img { display: block; border: 1px solid var(--border); border-radius: 6px; }
-.post-article .wp-block-post-content { font-size: 15px; line-height: 1.7; }
+.post-article .wp-block-post-content {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 18px; line-height: 1.5;
+}
+.post-article .wp-block-post-content :is(code, .wp-block-code) { font-family: var(--wp--preset--font-family--jetbrains-mono); }
+.post-article .wp-block-post-content :is(ul, ol) { padding-left: 24px; }
+.post-article .wp-block-post-content :not(pre) > code {
+  padding: .1em .25em; border-radius: 6px; font-size: .875em;
+  background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--fg);
+}
 .post-article .wp-block-post-content img { max-width: 100%; height: auto; }
 .post-article .wp-block-post-content :is(p, li, td) a { text-decoration: underline; text-underline-offset: 3px; }
 .post-tags { margin-top: 32px; padding-top: 16px; border-top: 1px dashed var(--border); color: var(--fg-muted); font-size: 12px; }
@@ -335,22 +344,22 @@ h3.cmd::after {
 
 .post-article .wp-block-code {
   margin: 20px 0; padding: 0; overflow: hidden;
-  background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px;
-  font-family: inherit; tab-size: 4;
+  background: rgb(8, 9, 10); color: rgb(248, 248, 242); border: 1px solid var(--border); border-radius: 6px;
+  tab-size: 4;
 }
 /* The empty alt text keeps screen readers from reading the dots; the plain line is for browsers without it. */
 .post-article .wp-block-code::before {
   content: "● ● ●"; content: "● ● ●" / ""; display: block; padding: 6px 12px;
-  border-bottom: 1px solid var(--border); color: var(--fg-muted); font-size: 9px; letter-spacing: 2px;
+  border-bottom: 1px solid #30363d; color: #8b949e; font-size: 9px; letter-spacing: 2px;
 }
-.post-article .wp-block-code code { padding: 14px 16px; overflow-x: auto; white-space: pre; font-size: 13px; line-height: 1.6; }
+.post-article .wp-block-code code { padding: 14px 16px; overflow-x: auto; white-space: pre; font-size: 16px; line-height: 24px; }
 /* The pre hides overflow, so the ring goes inside the code box or it gets cut off. */
 .post-article .wp-block-code code:focus-visible { outline-offset: -2px; }
 .post-article .wp-block-table { margin: 20px 0; }
 .post-article .wp-block-table table { font-size: 13px; }
 .post-article .wp-block-table th, .post-article .wp-block-table td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; }
 .post-article .wp-block-table th { background: var(--bg-elev); color: var(--fg-strong); }
-.post-article .wp-block-quote { margin: 20px 0; padding: 2px 16px; border-left: 3px solid var(--prompt); color: var(--fg-muted); }
+.post-article .wp-block-quote { margin: 20px 0; padding: 2px 16px; border-left: 4px solid var(--border); color: var(--fg-muted); }
 
 /* ── Contact list ───────────────────────────────────────────── */
 .contact-list { list-style: none; padding: 0; margin: 16px 0 0; }

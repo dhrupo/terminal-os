@@ -18,7 +18,7 @@ test.describe( 'code block in a post', () => {
 		await page.goto( '/blog/e2e-code-post/' );
 
 		const main = page.locator( 'main' );
-		await expect( main.locator( 'blockquote.wp-block-quote' ) ).toContainText( 'A quote inside the code post.' );
+		await expect( main.locator( 'blockquote.wp-block-quote' ) ).toContainText( 'A quote inside the code post, with inline code.' );
 		const code = main.locator( 'pre.wp-block-code code' );
 		const table = main.locator( 'figure.wp-block-table' );
 		const scrollsInside = ( box: HTMLElement ) =>
@@ -48,6 +48,33 @@ test.describe( 'code block in a post', () => {
 		await expect( buttonLink ).toHaveCSS( 'text-decoration-line', 'none' );
 	} );
 } );
+
+// The post body follows dev.to's reading look; titles, dates and tags keep the terminal font.
+for ( const colorScheme of [ 'light', 'dark' ] as const ) {
+	test.describe( `post body look, ${ colorScheme } theme`, () => {
+		test.use( { colorScheme } );
+
+		test( 'reads in a sans font with a dark code panel, a code chip, a 24px list indent and a 4px quote bar', async ( { page } ) => {
+			await page.goto( '/blog/e2e-code-post/' );
+
+			const body = page.locator( 'main .wp-block-post-content' );
+			const paragraph = body.locator( '> p', { hasText: 'first.' } );
+			await expect( paragraph ).not.toHaveCSS( 'font-family', /JetBrains Mono/ );
+			await expect( paragraph ).toHaveCSS( 'font-size', '18px' );
+			await expect( paragraph ).toHaveCSS( 'line-height', '27px' );
+			const codePanel = body.locator( 'pre.wp-block-code' );
+			await expect( codePanel ).toHaveCSS( 'background-color', 'rgb(8, 9, 10)' );
+			await expect( codePanel.locator( 'code' ) ).toHaveCSS( 'color', 'rgb(248, 248, 242)' );
+			await expect( codePanel.locator( 'code' ) ).toHaveCSS( 'font-size', '16px' );
+			const inlineCode = paragraph.locator( 'code' );
+			await expect( inlineCode ).toHaveCSS( 'border-radius', '6px' );
+			await expect( inlineCode ).not.toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+			await expect( body.locator( 'ul.wp-block-list' ) ).toHaveCSS( 'padding-left', '24px' );
+			await expect( body.locator( 'blockquote.wp-block-quote' ) ).toHaveCSS( 'border-left-width', '4px' );
+			await expect( page.locator( 'main .post-header h1' ) ).toHaveCSS( 'font-family', /JetBrains Mono/ );
+		} );
+	} );
+}
 
 test.describe( '/blog/ post list', () => {
 	test( 'lists published posts newest first, each with date, title link and summary', async ( { page } ) => {

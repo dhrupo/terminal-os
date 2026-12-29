@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -58,7 +58,7 @@ function writeBundleForTest( name: string, editPost: ( post: BundlePost ) => voi
 
 const SCRIPT_ARGS = [ 'bin/import-devto.mjs', '--site', SITE, '--user', 'admin' ];
 
-function runImport( command: 'push' | 'undo', bundleFile: string, ledgerFile: string ) {
+function runImport( command: 'push' | 'undo' | 'update', bundleFile: string, ledgerFile: string ) {
 	const result = spawnSync( 'node', [ ...SCRIPT_ARGS, command, '--bundle', bundleFile, '--ledger', ledgerFile ], {
 		encoding: 'utf8',
 		env: { ...process.env, WP_APP_PASSWORD: appPassword },
@@ -546,6 +546,216 @@ test.describe( 'import-devto push and undo', () => {
 	} );
 } );
 
+const UPDATED_BODY = 'Updated body text.';
+
+// Push the post, then rewrite the bundle the way a fixed converter would, so update has new content to send.
+function pushThenChangeBundle( name: string, editPost: ( post: BundlePost ) => void = () => {} ) {
+	const files = writeBundleForTest( name, editPost );
+	const push = runImport( 'push', files.bundleFile, files.ledgerFile );
+	expect( push.status, push.output ).toBe( 0 );
+	const postId = String( JSON.parse( readFileSync( files.ledgerFile, 'utf8' ) ).posts[ 0 ].id );
+	rewriteBundlePost( files.bundleFile, ( post ) => {
+		post.content = post.content.replace( 'Imported body text.', UPDATED_BODY );
+	} );
+	return { ...files, postId };
+}
+
+function rewriteBundlePost( bundleFile: string, editPost: ( post: BundlePost ) => void ) {
+	const bundle = JSON.parse( readFileSync( bundleFile, 'utf8' ) );
+	editPost( bundle.posts[ 0 ] );
+	writeFileSync( bundleFile, JSON.stringify( bundle ) );
+}
+
+function readPostContent( postId: string ) {
+	return runWp( [ 'post', 'get', postId, '--field=post_content' ] );
+}
+
+test.describe( 'import-devto update', () => {
+	test( 'rewrites the content of a post it made and keeps its id, slug, date, tags and cover', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-ours' );
+		const fieldsBefore = runWp( [ 'post', 'get', postId, '--fields=ID,post_name,post_date_gmt', '--format=json' ] );
+		const tagsBefore = runWp( [ 'post', 'term', 'list', postId, 'post_tag', '--field=term_id' ] );
+		const coverBefore = runWp( [ 'post', 'meta', 'get', postId, '_thumbnail_id' ] );
+
+		const update = runImport( 'update', bundleFile, ledgerFile );
+
+		expect( update.status, update.output ).toBe( 0 );
+		expect( update.output ).toContain( `updated: ${ post.slug } (post ${ postId })` );
+		expect( readPostContent( postId ) ).toContain( UPDATED_BODY );
+		expect( runWp( [ 'post', 'get', postId, '--fields=ID,post_name,post_date_gmt', '--format=json' ] ) ).toBe( fieldsBefore );
+		expect( runWp( [ 'post', 'term', 'list', postId, 'post_tag', '--field=term_id' ] ) ).toBe( tagsBefore );
+		expect( runWp( [ 'post', 'meta', 'get', postId, '_thumbnail_id' ] ) ).toBe( coverBefore );
+	} );
+
+	test( 'updates a post that WordPress saved under a different slug than the one asked for', () => {
+		const { bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-reserved', ( bundlePost ) => {
+			bundlePost.slug = 'feed';
+			bundlePost.cover = '';
+			bundlePost.images = [];
+			bundlePost.tags = [];
+			bundlePost.content = '<!-- wp:paragraph --><p>Imported body text.</p><!-- /wp:paragraph -->';
+		} );
+		try {
+			expect( runWp( [ 'post', 'get', postId, '--field=post_name' ] ) ).toBe( 'feed-2' );
+
+			const update = runImport( 'update', bundleFile, ledgerFile );
+
+			expect( update.status, update.output ).toBe( 0 );
+			expect( update.output ).toContain( `updated: feed (post ${ postId })` );
+			expect( readPostContent( postId ) ).toContain( UPDATED_BODY );
+		} finally {
+			deletePostsWithSlug( 'feed-2' );
+		}
+	} );
+
+	test( 'skips a ledger id whose post now has another slug, reports it and leaves its content', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-not-ours' );
+		runWp( [ 'post', 'update', postId, '--post_name=e2e-import-update-someone-else' ] );
+		const contentBefore = readPostContent( postId );
+		try {
+			const update = runImport( 'update', bundleFile, ledgerFile );
+
+			expect( update.status, update.output ).toBe( 1 );
+			expect( update.output ).toContain( `skipped: not ours: ${ post.slug }` );
+			expect( readPostContent( postId ) ).toBe( contentBefore );
+		} finally {
+			runWp( [ 'post', 'update', postId, `--post_name=${ post.slug }` ] );
+		}
+	} );
+
+	test( 'skips a post that is in the trash, reports it and leaves its content', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-in-trash' );
+		runWp( [ 'post', 'delete', postId ] );
+		const contentBefore = readPostContent( postId );
+
+		const update = runImport( 'update', bundleFile, ledgerFile );
+
+		expect( update.status, update.output ).toBe( 1 );
+		expect( update.output ).toContain( `skipped: in trash: ${ post.slug }` );
+		expect( readPostContent( postId ) ).toBe( contentBefore );
+		expect( runWp( [ 'post', 'get', postId, '--field=post_status' ] ) ).toBe( 'trash' );
+	} );
+
+	test( 'skips a post that was deleted from the site and reports it', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-gone' );
+		runWp( [ 'post', 'delete', postId, '--force' ] );
+
+		const update = runImport( 'update', bundleFile, ledgerFile );
+
+		expect( update.status, update.output ).toBe( 1 );
+		expect( update.output ).toContain( `skipped: gone: ${ post.slug }` );
+		expect( runWp( [ 'post', 'list', '--post_type=post', `--name=${ post.slug }`, '--format=count' ] ) ).toBe( '0' );
+	} );
+
+	test( 'skips a ledger post the bundle no longer has, reports it and leaves its content', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-not-in-bundle' );
+		rewriteBundlePost( bundleFile, ( bundlePost ) => {
+			bundlePost.slug = 'e2e-import-update-renamed';
+		} );
+		const contentBefore = readPostContent( postId );
+
+		const update = runImport( 'update', bundleFile, ledgerFile );
+
+		expect( update.status, update.output ).toBe( 1 );
+		expect( update.output ).toContain( `skipped: not in bundle: ${ post.slug }` );
+		expect( readPostContent( postId ) ).toBe( contentBefore );
+		expect( runWp( [ 'post', 'list', '--post_type=post', '--name=e2e-import-update-renamed', '--format=count' ] ) ).toBe( '0' );
+	} );
+
+	test( 'leaves a bundle post the ledger does not name and makes no post', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-not-in-ledger' );
+		const madeLedger = readFileSync( ledgerFile, 'utf8' );
+		writeFileSync( ledgerFile, JSON.stringify( { ...JSON.parse( madeLedger ), posts: [] } ) );
+		const contentBefore = readPostContent( postId );
+		try {
+			const update = runImport( 'update', bundleFile, ledgerFile );
+
+			expect( update.status, update.output ).toBe( 0 );
+			expect( update.output ).not.toContain( 'updated:' );
+			expect( readPostContent( postId ) ).toBe( contentBefore );
+			expect( runWp( [ 'post', 'list', '--post_type=post', `--name=${ post.slug }`, '--format=count' ] ) ).toBe( '1' );
+		} finally {
+			// Put back the ledger push wrote, so afterEach's undo removes what push made.
+			writeFileSync( ledgerFile, madeLedger );
+		}
+	} );
+
+	test( 'a second run updates the post again and leaves the same content', () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-twice' );
+		const firstUpdate = runImport( 'update', bundleFile, ledgerFile );
+		expect( firstUpdate.status, firstUpdate.output ).toBe( 0 );
+		const contentAfterFirstRun = readPostContent( postId );
+
+		const secondUpdate = runImport( 'update', bundleFile, ledgerFile );
+
+		expect( secondUpdate.status, secondUpdate.output ).toBe( 0 );
+		expect( secondUpdate.output ).toContain( `updated: ${ post.slug } (post ${ postId })` );
+		expect( readPostContent( postId ) ).toBe( contentAfterFirstRun );
+	} );
+
+	test( 'uploads a new image in the content once, records it, and reuses the images already uploaded', async ( { page } ) => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-new-image' );
+		const mediaBefore = JSON.parse( readFileSync( ledgerFile, 'utf8' ) ).media;
+		const newImage = `${ SITE }/wp-content/themes/terminal-os/assets/img/og-cover.png?update=1`;
+		rewriteBundlePost( bundleFile, ( bundlePost ) => {
+			bundlePost.content += `<!-- wp:image --><figure class="wp-block-image"><img src="${ newImage }" alt="new picture"/></figure><!-- /wp:image -->`;
+			bundlePost.images = [ ...bundlePost.images, newImage ];
+		} );
+
+		for ( let run = 1; run <= 2; run++ ) {
+			const update = runImport( 'update', bundleFile, ledgerFile );
+			expect( update.status, update.output ).toBe( 0 );
+			const media = JSON.parse( readFileSync( ledgerFile, 'utf8' ) ).media;
+			expect( media.slice( 0, mediaBefore.length ), `run ${ run }` ).toEqual( mediaBefore );
+			expect( media.map( ( entry: { source: string } ) => entry.source ).slice( mediaBefore.length ), `run ${ run }` ).toEqual( [ newImage ] );
+		}
+		expect( readPostContent( postId ) ).not.toContain( 'assets/img/og-cover.png' );
+		await page.goto( `/blog/${ post.slug }/` );
+		for ( const name of [ 'inline picture', 'new picture' ] ) {
+			await expect( page.locator( 'main' ).getByRole( 'img', { name } ) ).toHaveAttribute( 'src', new RegExp( `^${ SITE }/wp-content/uploads/.+\\.png$` ) );
+		}
+	} );
+
+	test( 'update with a ledger file it cannot write fails before it downloads or uploads a new image', async () => {
+		const { post, bundleFile, ledgerFile, postId } = pushThenChangeBundle( 'update-readonly-ledger' );
+		const { server: imageServer, site: imageSite, countRequests } = await serveFixedResponse( 200, 'image/png', readFileSync( path.join( __dirname, '..', '..', 'assets', 'img', 'og-cover.png' ) ) );
+		const newImage = `${ imageSite }/new.png`;
+		rewriteBundlePost( bundleFile, ( bundlePost ) => {
+			bundlePost.content += `<!-- wp:image --><figure class="wp-block-image"><img src="${ newImage }" alt="new picture"/></figure><!-- /wp:image -->`;
+			bundlePost.images = [ ...bundlePost.images, newImage ];
+		} );
+		const contentBefore = readPostContent( postId );
+		chmodSync( ledgerFile, 0o444 );
+		try {
+			const update = await runScript( [ 'update', '--bundle', bundleFile, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+			expect( update.status, update.output ).toBe( 1 );
+			expect( update.output ).toContain( 'EACCES' );
+			expect( update.output ).not.toContain( `updated: ${ post.slug }` );
+			expect( countRequests() ).toBe( 0 );
+			expect( readPostContent( postId ) ).toBe( contentBefore );
+		} finally {
+			chmodSync( ledgerFile, 0o644 );
+			imageServer.close();
+		}
+	} );
+
+	test( 'update with a ledger file that does not exist fails, names the file and sends no request', async () => {
+		const { server: fakeSite, site, countRequests } = await serveFixedResponse( 200, 'application/json', '{}' );
+		const ledgerFile = makeTempFilePath( 'missing-ledger.json' );
+		try {
+			const update = await runScript( [ 'update', '--site', site, '--bundle', BUNDLE_FIXTURE, '--ledger', ledgerFile ], { WP_APP_PASSWORD: appPassword } );
+
+			expect( update.status, update.output ).toBe( 1 );
+			expect( update.output ).toContain( `No ledger file: ${ ledgerFile }` );
+			expect( countRequests() ).toBe( 0 );
+			expect( existsSync( ledgerFile ) ).toBe( false );
+		} finally {
+			fakeSite.close();
+		}
+	} );
+} );
+
 const DEVTO_USER = 'e2e-devto-user';
 const ARTICLE_FIXTURE = path.join( __dirname, 'fixtures', 'devto-article.json' );
 const BUNDLED_SLUGS = [ 'e2e-bundle-post', 'e2e-bundle-second' ];
@@ -642,7 +852,10 @@ test.describe( 'import-devto bundle', () => {
 		await expect( main.locator( 'p:empty' ), 'empty paragraphs' ).toHaveCount( 0 );
 		await expect( main.locator( 'figure.wp-block-table td' ) ).toHaveText( [ 'apples', '3' ] );
 		await expect( main.locator( 'blockquote.wp-block-quote' ) ).toHaveText( 'A quoted line.' );
-		await expect( main.locator( 'li' ) ).toHaveText( [ 'first item', 'second item', 'step one', 'step two' ] );
+		await expect( main.locator( 'li:not(:has(ul))' ) ).toHaveText( [ 'first item', 'second item', 'bold item', 'child', 'step one', 'step two' ] );
+		await expect( main.locator( 'li br' ), 'line breaks inside list items' ).toHaveCount( 0 );
+		expect( content ).not.toMatch( /<li>\s*<br|<br\s*\/?>\s*(<\/li>|<ul)/ );
+		expect( await main.locator( 'li:has(> ul)' ).evaluate( ( item ) => item.firstChild?.textContent?.trim() ) ).toBe( 'parent' );
 		for ( const image of [ main.locator( 'figure.wp-block-post-featured-image img' ), main.getByRole( 'img', { name: 'inline picture' } ) ] ) {
 			await expect( image ).toHaveAttribute( 'src', new RegExp( `^${ SITE }/wp-content/uploads/.+\\.png$` ) );
 		}
