@@ -9,19 +9,18 @@ test.describe( 'home page shell', () => {
 		await expect( header.getByRole( 'link', { name: /dhrupo/ } ).first() ).toHaveAttribute( 'href', '/' );
 
 		const nav = page.getByRole( 'navigation', { name: 'Primary' } );
-		const expectedLinks: Array< [ string | RegExp, string ] > = [
+		const expectedLinks: Array< [ string, string ] > = [
 			[ 'about', '/#about' ],
 			[ 'work', '/#work' ],
 			[ 'projects', '/#projects' ],
 			[ 'blog', '/#blog' ],
 			[ 'contact', '/#contact' ],
 			[ 'cv', '/cv/' ],
-			// The CSS ::before "▶" is part of the accessible name.
-			[ /^▶\s*PLAY$/, '/play/' ],
 		];
 		for ( const [ name, href ] of expectedLinks ) {
 			await expect( nav.getByRole( 'link', { name, exact: true } ) ).toHaveAttribute( 'href', href );
 		}
+		await expect( nav.getByRole( 'link' ) ).toHaveText( expectedLinks.map( ( [ name ] ) => name ) );
 	} );
 
 	test( 'skip link targets the main landmark', async ( { page } ) => {

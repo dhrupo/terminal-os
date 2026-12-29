@@ -208,9 +208,9 @@ test.describe( 'command palette and cheatsheet', () => {
 		await page.goto( '/' );
 		await page.keyboard.press( 'ControlOrMeta+k' );
 		const options = page.getByRole( 'dialog', { name: 'Command palette' } ).getByRole( 'option' );
-		await expect( options ).toHaveCount( 16 );
+		await expect( options ).toHaveCount( 15 );
 
-		for ( let i = 0; i < 15; i++ ) {
+		for ( let i = 0; i < 14; i++ ) {
 			await page.keyboard.press( 'ArrowDown' );
 		}
 
@@ -277,14 +277,43 @@ test.describe( 'command palette and cheatsheet', () => {
 		await expect( page ).toHaveURL( /\/#about$/ );
 	} );
 
-	test( 'C key opens /cv/ and S key opens /play/', async ( { page } ) => {
+	test( 'C key opens /cv/', async ( { page } ) => {
 		await page.goto( '/' );
 		await page.keyboard.press( 'c' );
 		await expect( page ).toHaveURL( /\/cv\/$/ );
+	} );
 
+	test( 'S key starts no navigation', async ( { page } ) => {
 		await page.goto( '/' );
+		await page.evaluate( () => {
+			( window as any ).navigations = [];
+			( window as any ).navigation.addEventListener( 'navigate', ( event: any ) => ( window as any ).navigations.push( event.destination.url ) );
+		} );
+
 		await page.keyboard.press( 's' );
-		await expect( page ).toHaveURL( /\/play\/$/ );
+
+		expect( await page.evaluate( () => ( window as any ).navigations ) ).toEqual( [] );
+		await expect( page ).toHaveURL( /^https?:\/\/[^/]+\/$/ );
+	} );
+
+	test( 'palette has no snake command', async ( { page } ) => {
+		await page.goto( '/' );
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		const palette = page.getByRole( 'dialog', { name: 'Command palette' } );
+		await expect( palette.getByRole( 'option' ).first() ).toBeVisible();
+
+		await palette.getByRole( 'combobox', { name: 'Command' } ).fill( 'snake' );
+
+		await expect( palette.getByRole( 'option' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'cheatsheet lists C but not S', async ( { page } ) => {
+		await page.goto( '/' );
+		await page.keyboard.press( '?' );
+		const keys = page.getByRole( 'dialog', { name: 'Keyboard shortcuts' } ).locator( 'kbd' );
+
+		await expect( keys.filter( { hasText: /^C$/ } ) ).toBeVisible();
+		await expect( keys.filter( { hasText: /^S$/ } ) ).toHaveCount( 0 );
 	} );
 
 	test( 'email button copies the address and shows a toast', async ( { page, context } ) => {

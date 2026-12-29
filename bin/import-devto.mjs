@@ -243,9 +243,31 @@ async function updatePost( callRest, ledger, ledgerFile, item, post ) {
 	if ( 'trash' === found.status ) {
 		return 'in trash';
 	}
+	if ( ! await checkReusedImages( callRest, ledger, ledgerFile, post ) ) {
+		return 'image not ours';
+	}
 	const content = await pointContentAtUploadedImages( callRest, ledger, ledgerFile, post );
 	await callRest( `posts/${ item.id }`, { method: 'POST', json: { content } } );
 	return 'updated';
+}
+
+// An image deleted from the site leaves the ledger, so uploadImage uploads it again.
+async function checkReusedImages( callRest, ledger, ledgerFile, post ) {
+	for ( const image of ledger.media.filter( ( media ) => post.images.includes( media.source ) ) ) {
+		const found = await findLedgerItem( callRest, 'media', image );
+		if ( ! found ) {
+			ledger.media.splice( ledger.media.indexOf( image ), 1 );
+			saveLedger( ledgerFile, ledger );
+		} else if ( removeImageEditSuffix( image.url ) !== removeImageEditSuffix( found.source_url ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Cropping or rotating an image in wp-admin renames its file to "<name>-e<13+ digits>.<ext>" but keeps its id.
+function removeImageEditSuffix( url ) {
+	return url.replace( /-e\d{13,}(?=\.\w+$)/, '' );
 }
 
 async function undo( callRest, site, ledgerFile ) {
@@ -354,8 +376,13 @@ function convertToBlocks( page, html ) {
 		// The converter keeps a classed div as one raw HTML block, so dev.to's wrappers must go for code and tables to convert.
 		body.querySelectorAll( 'a.article-body-image-wrapper, div.highlight, div.table-wrapper-paragraph' ).forEach( ( wrapper ) => wrapper.replaceWith( ...wrapper.childNodes ) );
 		body.querySelectorAll( 'pre > code' ).forEach( ( code ) => ( code.textContent = code.textContent ) );
-		// dev.to writes "<li>\n<strong>"; the converter turns that edge newline into a <br>.
+		// The converter turns a newline in a list item's own text into a <br>.
 		body.querySelectorAll( 'li' ).forEach( ( item ) => {
+			item.childNodes.forEach( ( child ) => {
+				if ( Node.TEXT_NODE === child.nodeType ) {
+					child.textContent = child.textContent.replace( /\s*\n\s*/g, ' ' );
+				}
+			} );
 			if ( Node.TEXT_NODE === item.firstChild?.nodeType ) {
 				item.firstChild.textContent = item.firstChild.textContent.trimStart();
 			}

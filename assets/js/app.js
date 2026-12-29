@@ -88,11 +88,6 @@
 
     if (e.key === '?') { e.preventDefault(); openCheat(); return; }
     if (e.key === 'Escape') { closeCheat(); return; }
-    if (e.key === 's' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      e.preventDefault();
-      window.location.href = '/play/';
-      return;
-    }
     if (e.key === 'c' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       window.location.href = '/cv/';
